@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>돌아봄 촬영</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#f3f4f2;--ink:#1c1e1d;--soft:#5b605d;--line:#d3d7d3;--card:#fff;--rec:#c8321f;--ok:#22603f;--warn:#8a4b00}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 18px/1.6 "Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #2a6fb0;outline-offset:3px}
+.page{max-width:620px;margin:0 auto;padding:28px 20px calc(36px + env(safe-area-inset-bottom))}
+.pen{font-family:"Nanum Pen Script","Noto Sans KR",cursive;font-weight:400;line-height:1.15}
+h1{font-size:46px;margin:0 0 10px}
+h2{font-size:26px;line-height:1.35;margin:0 0 8px;font-weight:700}
+p{margin:0 0 14px}
+.soft{color:var(--soft)}
+.small{font-size:15px}
+.brand{font-size:24px;margin:0 0 44px}
+.btn{display:block;width:100%;min-height:60px;padding:14px 20px;border-radius:12px;border:1.5px solid var(--ink);background:transparent;font-weight:700;font-size:19px}
+.btn.main{background:var(--ink);color:#fff}
+.btn+.btn{margin-top:12px}
+.btn.quiet{border-color:var(--line);font-weight:500}
+fieldset{border:0;padding:0;margin:0 0 26px;min-width:0}
+legend,.label{font-weight:700;margin-bottom:10px;padding:0;display:block}
+.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.pick label{display:block;position:relative}
+.pick input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0}
+.pick label>span{display:block;min-height:58px;padding:14px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);text-align:center;font-weight:500}
+.pick label>input:checked+span{border:2.5px solid var(--ink);font-weight:700}
+.pick input:focus-visible+span{outline:3px solid #2a6fb0;outline-offset:3px}
+input[type=text]{width:100%;min-height:56px;padding:10px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);margin-top:10px}
+.list{list-style:none;margin:0 0 26px;padding:0;border-top:1px solid var(--line)}
+.list li{padding:14px 0;border-bottom:1px solid var(--line)}
+.list b{display:block}
+.agree{display:flex;gap:14px;align-items:flex-start;margin:0 0 24px}
+.agree input{width:28px;height:28px;flex:none;margin:1px 0 0;accent-color:var(--ink)}
+.note{padding:14px 16px;border-radius:12px;background:var(--card);border:1.5px solid var(--line);margin:0 0 22px}
+.note.bad{border-color:var(--rec)}
+.err{color:var(--rec);font-weight:500;margin:-8px 0 16px}
+
+#cam{position:fixed;inset:0;background:#000;color:#fff;overflow:hidden}
+#cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#cam video.mirror{transform:scaleX(-1)}
+.top{position:absolute;left:0;right:0;top:0;padding:calc(14px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) 16px calc(18px + env(safe-area-inset-left));background:rgba(0,0,0,.66)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:16px}
+.q{font-size:clamp(25px,6.4vmin,42px);font-weight:700;line-height:1.35;margin:6px 0 2px}
+.hint{font-size:16px;margin:0;color:#e3e5e3}
+.bot{position:absolute;left:0;right:0;bottom:0;padding:16px calc(18px + env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left));background:rgba(0,0,0,.66)}
+.acts{display:flex;gap:10px;max-width:640px;margin:0 auto}
+.acts button{flex:1;min-height:62px;border-radius:12px;border:1.5px solid #fff;background:transparent;color:#fff;font-weight:700;font-size:18px;padding:8px 10px}
+.acts .go{background:#fff;color:#111}
+.acts .red{background:var(--rec);border-color:var(--rec);color:#fff;flex:2}
+.time{font-variant-numeric:tabular-nums;font-weight:700}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:#ff5b45;margin-right:8px}
+.meter{height:10px;border-radius:5px;background:rgba(255,255,255,.28);overflow:hidden;margin:0 auto 12px;max-width:640px}
+.meter i{display:block;height:100%;width:100%;background:#7fd3a3;transform:scaleX(0);transform-origin:left}
+.camnote{text-align:center;font-size:16px;margin:0 0 12px}
+.xbtn{border:0;background:transparent;color:#fff;min-height:44px;padding:6px 4px;text-decoration:underline;text-underline-offset:4px;font-size:16px}
+@media (orientation:landscape) and (max-height:520px){
+ .top{padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:8px}
+ .hint{display:none}
+ .q{font-size:24px;margin:0}
+ .bot{padding-top:8px;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+ .acts button{min-height:50px}
+ .camnote{margin-bottom:6px;font-size:15px}.meter{margin-bottom:8px}
+}
+
+.clip{border-bottom:1px solid var(--line);padding:16px 0}
+.clip h3{font-size:18px;margin:0 0 4px;font-weight:700;line-height:1.45}
+.clip video{width:100%;max-height:60vh;background:#000;border-radius:10px;margin-top:12px}
+.mini{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.mini button{min-height:46px;padding:8px 16px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);font-size:16px;font-weight:500}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0 22px}
+.sum div{border-top:2px solid var(--ink);padding-top:8px}
+.sum b{display:block;font-size:24px;font-variant-numeric:tabular-nums;line-height:1.3}
+.warn{color:var(--warn);font-weight:500}
+details{margin:26px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:14px 0}
+summary{font-weight:700;min-height:32px;cursor:pointer}
+pre{white-space:pre-wrap;font:15px/1.6 ui-monospace,Menlo,monospace;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:14px 0}
+</style>
+</head>
+<body>
+
+<main id="intro" class="page">
+  <p class="pen brand">돌아봄 스튜디오</p>
+  <h1 class="pen">오늘, 이야기를 들려주세요</h1>
+  <p class="soft">화면에 나오는 질문을 자녀가 읽고, 부모님이 답하시면 됩니다.</p>
+
+  <div id="blocked" class="note bad" hidden>
+    <p id="blockedText"></p>
+    <button class="btn main" id="openOut" hidden>다른 브라우저로 열기</button>
+  </div>
+
+  <div id="resume" class="note" hidden>
+    <p><b>찍다 만 영상이 있어요.</b><br><span id="resumeText"></span></p>
+    <button class="btn main" id="resumeGo">이어서 찍기</button>
+    <button class="btn quiet" id="resumeView">찍은 영상 보기</button>
+  </div>
+
+  <form id="setup" novalidate>
+    <fieldset>
+      <legend>누구의 이야기를 담을까요?</legend>
+      <div class="pick">
+        <label><input type="radio" name="who" value="아버지" checked><span>아버지</span></label>
+        <label><input type="radio" name="who" value="어머니"><span>어머니</span></label>
+        <label><input type="radio" name="who" value="etc"><span>직접 쓰기</span></label>
+      </div>
+      <input type="text" id="whoEtc" maxlength="12" aria-label="부르는 호칭" placeholder="할머니" hidden>
+    </fieldset>
+    <fieldset>
+      <legend>얼마나 찍을까요?</legend>
+      <div class="pick">
+        <label><input type="radio" name="len" value="short" checked><span>질문 3개<br><span class="small">약 5분, 시험용</span></span></label>
+        <label><input type="radio" name="len" value="full"><span>질문 20개<br><span class="small">약 40분</span></span></label>
+      </div>
+    </fieldset>
+    <p class="err" id="setupErr" role="alert" hidden></p>
+    <button class="btn main" type="submit">준비하기</button>
+  </form>
+</main>
+
+<main id="prep" class="page" hidden>
+  <h2>찍기 전에 확인해 주세요</h2>
+  <ul class="list">
+    <li><b>나란히 앉아 주세요</b><span class="soft">두 분 얼굴이 모두 화면에 들어와야 해요.</span></li>
+    <li><b>폰을 가로로 세워 주세요</b><span class="soft">컵이나 책에 기대고, 팔을 뻗으면 닿을 거리에 두세요.</span></li>
+    <li><b>충전기를 꽂아 주세요</b><span class="soft">40분을 찍으면 배터리가 많이 줄어요.</span></li>
+    <li><b>방해 금지 모드를 켜 주세요</b><span class="soft">전화가 오면 촬영이 멈출 수 있어요.</span></li>
+  </ul>
+  <p class="small soft" id="space"></p>
+  <label class="agree"><input type="checkbox" id="agree"><span>촬영되는 분 모두 영상과 목소리를 녹화하는 데 동의했어요.</span></label>
+  <p class="small soft">지금은 시험판이라 영상이 이 폰에만 저장됩니다. 인터넷으로 보내지 않아요.</p>
+  <p class="err" id="prepErr" role="alert" hidden></p>
+  <button class="btn main" id="camOn">카메라 켜기</button>
+  <button class="btn quiet" id="prepBack">뒤로</button>
+</main>
+
+<main id="cam" hidden>
+  <video id="live" class="mirror" playsinline muted autoplay></video>
+  <video id="replay" playsinline controls hidden></video>
+  <div class="top">
+    <div class="row"><span id="count"></span><span id="clock" class="time" aria-hidden="true"></span><button class="xbtn" id="leave">그만 찍기</button></div>
+    <p class="q" id="q"></p>
+    <p class="hint" id="hint"></p>
+  </div>
+  <div class="bot">
+    <p class="camnote" id="camnote" role="status"></p>
+    <div class="meter" aria-hidden="true"><i id="level"></i></div>
+    <div class="acts" id="acts"></div>
+  </div>
+</main>
+
+<main id="done" class="page" hidden>
+  <p class="pen brand">돌아봄 스튜디오</p>
+  <h1 class="pen" id="doneTitle">잘 담았어요</h1>
+  <p class="soft">영상을 눌러 확인해 보세요. 지금은 이 폰에만 저장되어 있어요.</p>
+  <div class="sum">
+    <div><span class="small soft">답한 질문</span><b id="sN"></b></div>
+    <div><span class="small soft">촬영 시간</span><b id="sT"></b></div>
+    <div><span class="small soft">용량</span><b id="sB"></b></div>
+  </div>
+  <button class="btn main" id="more">이어서 찍기</button>
+  <div id="clips"></div>
+  <details>
+    <summary>시험 결과 보기</summary>
+    <pre id="report"></pre>
+    <button class="btn" id="copy">결과 복사하기</button>
+  </details>
+  <div id="wipeAsk"><button class="btn quiet" id="wipe">이 폰에서 모두 지우기</button></div>
+  <div id="wipeSure" class="note bad" hidden>
+    <p><b>찍은 영상을 모두 지울까요?</b><br>되돌릴 수 없어요.</p>
+    <button class="btn main" id="wipeYes">모두 지우기</button>
+    <button class="btn quiet" id="wipeNo">그대로 두기</button>
+  </div>
+</main>
+
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id)};
+var QUESTIONS=[
+ ['성함과 태어난 곳을 말씀해 주세요.','편하게 인사하듯 시작하세요.'],
+ ['어릴 때 살던 동네는 어떤 곳이었어요?','집 앞 풍경, 자주 놀던 곳도 물어보세요.'],
+ ['어릴 적 꿈은 뭐였어요?','왜 그 꿈을 꾸셨는지도 물어보세요.'],
+ ['학교 다닐 때는 어떤 학생이었어요?','친했던 친구 이름도 물어보세요.'],
+ ['어릴 때 제일 맛있게 먹은 음식은 뭐예요?','누가 해주셨는지도 물어보세요.'],
+ ['{p}의 부모님은 어떤 분들이셨어요?','닮은 점이 있는지도 물어보세요.'],
+ ['스무 살 때는 뭘 제일 하고 싶었어요?','그때 즐겨 듣던 노래도 좋아요.'],
+ ['처음 번 돈으로 뭘 하셨어요?','첫 일터 이야기도 들어보세요.'],
+ ['젊었을 때 사랑 이야기 하나만 들려주세요.','말하기 어려우시면 건너뛰어도 괜찮아요.'],
+ ['제가 처음 집에 온 날, 어떤 기억이 남아 있어요?','날씨나 그날의 기분도 물어보세요.'],
+ ['저 키우면서 제일 많이 웃었던 일은 뭐예요?','같이 웃으셔도 좋아요.'],
+ ['저한테 말은 안 했지만 힘들었던 때가 있었어요?','서두르지 말고 기다려 주세요.'],
+ ['그때는 어떻게 버티셨어요?','앞 질문을 건너뛰었다면 함께 건너뛰세요.'],
+ ['살면서 제일 잘한 선택은 뭐예요?','왜 그렇게 생각하시는지도 물어보세요.'],
+ ['다시 돌아간다면 해보고 싶은 게 있어요?','작은 일이어도 좋아요.'],
+ ['요즘 하루 중에 제일 좋은 시간은 언제예요?','그 시간에 뭘 하시는지도 물어보세요.'],
+ ['앞으로 꼭 해보고 싶은 일은 뭐예요?','함께할 수 있는 일이면 약속해 보세요.'],
+ ['저를 보면서 {p}를 닮았다고 느낄 때가 있어요?','자녀가 느낀 닮은 점도 말해보세요.'],
+ ['제가 {p}를 어떤 사람으로 기억하면 좋겠어요?','천천히 생각하실 시간을 드리세요.'],
+ ['오늘 저한테 해주고 싶은 말이 있으면 들려주세요.','끝나면 자녀도 한마디 해주세요.']
+];
+var SHORT=[2,10,19], SLICE=4000, VBPS=5000000, ABPS=128000;
+var db,S=null,stream=null,rec=null,mime='',cur=null,lock=null,ctx=null,raf=0,tick=0,state='idle',openUrl=null,busy=false;
+
+function show(id){['intro','prep','cam','done'].forEach(function(x){$(x).hidden=x!==id});window.scrollTo(0,0)}
+function err(id,t){$(id).textContent=t;$(id).hidden=!t}
+function mmss(ms){var s=Math.round(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+function size(b){return b>=1e9?(b/1e9).toFixed(2)+'GB':Math.max(b?0.1:0,b/1e6).toFixed(1)+'MB'}
+function ask(i){return QUESTIONS[i][0].split('{p}').join(S.who)}
+
+function openDb(){return new Promise(function(ok,no){
+  var r=indexedDB.open('dolabom-test',1);
+  r.onupgradeneeded=function(){var d=r.result;d.createObjectStore('chunks',{keyPath:['take','n']});d.createObjectStore('meta')};
+  r.onsuccess=function(){ok(r.result)};r.onerror=function(){no(r.error)};
+})}
+function tx(store,mode,fn){return new Promise(function(ok,no){
+  var t=db.transaction(store,mode),out=fn(t.objectStore(store));
+  t.oncomplete=function(){ok(out&&out.result)};t.onerror=t.onabort=function(){no(t.error||new Error('저장 실패'))};
+})}
+function range(take){return IDBKeyRange.bound([take,0],[take,Infinity])}
+function putChunk(take,n,buf){return tx('chunks','readwrite',function(s){s.put({take:take,n:n,data:buf})})}
+function dropTake(take){return tx('chunks','readwrite',function(s){s.delete(range(take))})}
+function readTake(take,type){return tx('chunks','readonly',function(s){return s.getAll(range(take))}).then(function(a){return new Blob(a.map(function(x){return x.data}),{type:type.split(';')[0]})})}
+function saveS(){return tx('meta','readwrite',function(s){s.put(JSON.parse(JSON.stringify(S)),'session')})}
+
+function pickMime(){
+  if(!window.MediaRecorder)return null;
+  var c=['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=h264,opus','video/webm;codecs=vp8,opus','video/webm'];
+  for(var i=0;i<c.length;i++)if(MediaRecorder.isTypeSupported(c[i]))return c[i];
+  return '';
+}
+function check(){
+  var ua=navigator.userAgent,kakao=/KAKAOTALK/i.test(ua),m='';
+  if(!window.isSecureContext)m='이 주소에서는 카메라를 켤 수 없어요. https로 시작하는 주소로 열어 주세요.';
+  else if(kakao){m='카카오톡 안에서는 촬영이 끊길 수 있어요. 아래 버튼을 눌러 폰의 기본 브라우저로 열어 주세요.';$('openOut').hidden=false}
+  else if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder)m='이 브라우저에서는 촬영할 수 없어요. 아이폰은 사파리, 갤럭시는 크롬으로 열어 주세요.';
+  $('blocked').hidden=!m;$('blockedText').textContent=m;
+  return !m;
+}
+
+function camError(e){
+  var n=e&&e.name;
+  if(n==='NotAllowedError')return '카메라와 마이크가 꺼져 있어요. 브라우저 설정에서 이 사이트의 카메라와 마이크를 허용한 뒤 다시 눌러 주세요.';
+  if(n==='NotFoundError')return '카메라나 마이크를 찾지 못했어요. 다른 폰으로 해보세요.';
+  if(n==='NotReadableError')return '다른 앱이 카메라를 쓰고 있어요. 그 앱을 닫고 다시 눌러 주세요.';
+  return '카메라를 켜지 못했어요. 페이지를 새로 고친 뒤 다시 해보세요.';
+}
+async function camera(){
+  if(stream&&stream.getTracks().every(function(t){return t.readyState==='live'}))return;
+  closeCam();
+  stream=await navigator.mediaDevices.getUserMedia({
+    video:{facingMode:'user',width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}},
+    audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  $('live').srcObject=stream;
+  $('live').play().catch(function(){});
+  stream.getTracks().forEach(function(t){t.addEventListener('ended',function(){interrupt('카메라가 꺼졌어요.')})});
+  var v=stream.getVideoTracks()[0].getSettings();S.camera=(v.width||'?')+'x'+(v.height||'?');
+  meter();
+  try{if(navigator.wakeLock)lock=await navigator.wakeLock.request('screen')}catch(e){}
+}
+function meter(){
+  var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+  try{
+    if(ctx)ctx.close();
+    ctx=new AC();var a=ctx.createAnalyser();a.fftSize=1024;ctx.createMediaStreamSource(stream).connect(a);
+    var d=new Uint8Array(a.fftSize);
+    cancelAnimationFrame(raf);
+    (function loop(){
+      a.getByteTimeDomainData(d);var m=0;for(var i=0;i<d.length;i++)m=Math.max(m,Math.abs(d[i]-128));
+      var v=Math.min(1,m/64);$('level').style.transform='scaleX('+v+')';
+      if(cur)cur.peak=Math.max(cur.peak,v);
+      raf=requestAnimationFrame(loop);
+    })();
+    if(ctx.state==='suspended')ctx.resume();
+  }catch(e){}
+}
+function closeCam(){
+  cancelAnimationFrame(raf);
+  if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}
+  if(ctx){ctx.close().catch(function(){});ctx=null}
+  if(lock){lock.release().catch(function(){});lock=null}
+  $('live').srcObject=null;
+}
+
+function acts(list){
+  var box=$('acts');box.textContent='';
+  list.forEach(function(a){var b=document.createElement('button');b.type='button';b.textContent=a[0];b.className=a[1]||'';b.onclick=a[2];box.appendChild(b)});
+}
+function stopReplay(){var r=$('replay');r.pause();r.removeAttribute('src');r.load();r.hidden=true;$('live').hidden=false;if(openUrl){URL.revokeObjectURL(openUrl);openUrl=null}}
+function ready(msg){
+  stopReplay();state='ready';clearInterval(tick);
+  var i=S.order[S.at];
+  $('count').textContent='질문 '+(S.at+1)+' / '+S.order.length;$('clock').textContent='';
+  $('q').textContent=ask(i);$('hint').textContent=QUESTIONS[i][1];
+  $('camnote').textContent=msg||'두 분 얼굴이 모두 보이면 녹화를 눌러 주세요.';
+  $('leave').hidden=false;
+  acts([['건너뛰기','',skip],['녹화 시작','red',start]]);
+}
+async function start(){
+  if(state!=='ready'||busy)return;busy=true;
+  try{
+    await camera();
+    if(ctx&&ctx.state==='suspended')ctx.resume();
+    var i=S.order[S.at],take=i+'-'+Date.now();
+    cur={take:take,q:i,n:0,bytes:0,began:Date.now(),peak:0,writes:Promise.resolve(),fail:null,cut:''};
+    var opt={videoBitsPerSecond:VBPS,audioBitsPerSecond:ABPS};if(mime)opt.mimeType=mime;
+    rec=new MediaRecorder(stream,opt);
+    cur.type=rec.mimeType||mime||'video/mp4';
+    S.open={take:take,q:i,type:cur.type,began:cur.began};await saveS();
+    var c=cur;
+    rec.ondataavailable=function(e){
+      if(!e.data||!e.data.size)return;
+      var n=c.n++;c.bytes+=e.data.size;
+      c.writes=c.writes.then(function(){return e.data.arrayBuffer()}).then(function(b){return putChunk(c.take,n,b)}).catch(function(x){if(!c.fail){c.fail=x;if(rec&&rec.state==='recording')rec.stop()}});
+    };
+    rec.onerror=function(){interrupt('녹화가 끊겼어요.')};
+    rec.onstop=function(){finish(c)};
+    rec.start(SLICE);cur.began=Date.now();state='rec';
+    $('leave').hidden=true;$('camnote').textContent='녹화 중이에요. 천천히 말씀하세요.';
+    var draw=function(){var s=document.createElement('span');s.className='dot';$('clock').textContent=mmss(Date.now()-c.began);$('clock').prepend(s)};
+    draw();tick=setInterval(draw,500);
+    acts([['답변 끝','go',function(){if(state==='rec'&&rec.state==='recording'&&Date.now()-c.began>1000){state='saving';acts([]);$('camnote').textContent='저장하고 있어요.';rec.stop()}}]]);
+  }catch(e){cur=null;S.open=null;ready(camError(e))}
+  busy=false;
+}
+function interrupt(why){
+  if(state==='rec'&&cur){cur.cut=why;state='saving';if(rec&&rec.state==='recording')rec.stop();else finish(cur)}
+  else if(state==='ready'&&!$('cam').hidden)ready(why+' 녹화를 누르면 다시 켜져요.');
+}
+async function finish(c){
+  if(c.closed)return;c.closed=true;clearInterval(tick);
+  var ms=Date.now()-c.began;
+  await c.writes;
+  cur=null;rec=null;
+  try{
+    if(c.bytes){
+      var old=S.clips[c.q];
+      S.clips[c.q]={take:c.take,type:c.type,ms:ms,bytes:c.bytes,peak:Math.round(c.peak*100),cut:c.cut||(c.fail?'저장 오류':'')};
+      S.open=null;if(c.cut||c.fail)S.cuts++;await saveS();
+      if(old&&old.take!==c.take)await dropTake(old.take);
+    }
+  }catch(e){c.fail=e}
+  if(c.fail){ready('저장 공간이 부족할 수 있어요. 폰의 공간을 비우고 다시 찍어 주세요.');return}
+  if(!c.bytes){ready('녹화된 내용이 없어요. 다시 찍어 주세요.');return}
+  after(c);
+}
+function after(c){
+  state='after';$('clock').textContent=mmss(S.clips[c.q].ms);$('leave').hidden=false;
+  var last=S.at===S.order.length-1,quiet=c.peak<0.06;
+  $('camnote').textContent=c.cut?c.cut+' 여기까지는 저장했어요.':quiet?'목소리가 작게 들려요. 폰을 조금 가까이 두고 다시 찍어보세요.':'저장했어요.';
+  acts([['다시 찍기','',function(){ready()}],['확인하기','',function(){replay(c.q)}],[last?'다 찍었어요':'다음 질문','go',next]]);
+}
+async function replay(q){
+  var k=S.clips[q],b=await readTake(k.take,k.type);if(openUrl)URL.revokeObjectURL(openUrl);
+  openUrl=URL.createObjectURL(b);var r=$('replay');r.src=openUrl;r.hidden=false;$('live').hidden=true;r.play().catch(function(){});
+}
+async function next(){
+  if(S.at<S.order.length-1){S.at++;await saveS();ready()}else finishAll();
+}
+function skip(){if(state==='ready')next()}
+function finishAll(){stopReplay();closeCam();state='idle';results()}
+
+function results(){
+  show('done');
+  var ks=S.order.filter(function(i){return S.clips[i]}),ms=0,by=0;
+  ks.forEach(function(i){ms+=S.clips[i].ms;by+=S.clips[i].bytes});
+  $('doneTitle').textContent=ks.length===S.order.length?'잘 담았어요':ks.length?'여기까지 담았어요':'아직 찍은 영상이 없어요';
+  $('sN').textContent=ks.length+'/'+S.order.length;$('sT').textContent=mmss(ms);$('sB').textContent=size(by);
+  $('more').hidden=ks.length===S.order.length;
+  var box=$('clips');box.textContent='';
+  ks.forEach(function(i){
+    var k=S.clips[i],d=document.createElement('section'),h=document.createElement('h3'),p=document.createElement('p'),m=document.createElement('div');
+    d.className='clip';h.textContent=ask(i);p.className='small soft';p.style.margin='0';p.textContent=mmss(k.ms)+' · '+size(k.bytes);
+    d.append(h,p);
+    if(k.cut||k.peak<6){var w=document.createElement('p');w.className='small warn';w.style.margin='4px 0 0';w.textContent=k.cut?'중간에 끊긴 영상이에요.':'목소리가 작게 녹음됐어요.';d.append(w)}
+    m.className='mini';
+    function add(t,f){var b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=f;m.append(b);return b}
+    add('재생',async function(){var v=d.querySelector('video');if(v){URL.revokeObjectURL(v.src);v.remove();this.textContent='재생';return}
+      this.textContent='닫기';v=document.createElement('video');v.controls=true;v.playsInline=true;v.src=URL.createObjectURL(await readTake(k.take,k.type));d.append(v);v.play().catch(function(){})});
+    var sv=add('폰에 저장',function(){save(i,k,sv)});
+    add('다시 찍기',async function(){S.at=S.order.indexOf(i);await saveS();go()});
+    d.append(m);box.append(d);
+  });
+  $('report').textContent=report(ks,ms,by);
+}
+async function save(i,k,btn){
+  var b=btn._blob||await readTake(k.take,k.type),ext=/mp4/.test(k.type)?'mp4':'webm',name='dolabom_'+String(i+1).padStart(2,'0')+'.'+ext,f=new File([b],name,{type:b.type});
+  if(navigator.canShare&&navigator.canShare({files:[f]})&&/iPhone|iPad|Android/i.test(navigator.userAgent)){
+    try{await navigator.share({files:[f]});return}
+    catch(e){if(e.name==='AbortError')return;if(e.name==='NotAllowedError'&&!btn._blob){btn._blob=b;btn.textContent='한 번 더 눌러 저장';return}}
+  }
+  var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},60000);
+}
+function report(ks,ms,by){
+  var l=['[돌아봄 촬영 시험 결과]','기기: '+navigator.userAgent,'카메라: '+(S.camera||'기록 없음'),'파일 형식: '+(ks.length?S.clips[ks[0]].type:'기록 없음'),
+   '질문: '+ks.length+'/'+S.order.length,'촬영 시간: '+mmss(ms),'용량: '+size(by)+(ms?' (1분에 '+size(by/(ms/60000))+')':''),'끊김: '+S.cuts+'회'];
+  ks.forEach(function(i){var k=S.clips[i];l.push('  '+(i+1)+'번 '+mmss(k.ms)+' '+size(k.bytes)+' 소리 '+k.peak+(k.cut?' ('+k.cut+')':''))});
+  return l.join('\n');
+}
+async function go(){
+  show('cam');
+  try{await camera();ready()}catch(e){show('prep');err('prepErr',camError(e))}
+}
+
+document.querySelectorAll('[name=who]').forEach(function(r){r.onchange=function(){$('whoEtc').hidden=r.value!=='etc';if(r.value==='etc')$('whoEtc').focus();err('setupErr','')}});
+$('whoEtc').oninput=function(){err('setupErr','')};
+$('setup').onsubmit=async function(e){
+  e.preventDefault();
+  if(!check())return;
+  var who=document.querySelector('[name=who]:checked').value;if(who==='etc')who=$('whoEtc').value.trim();
+  if(!who){err('setupErr','부르는 호칭을 써 주세요.');return}
+  if(S&&Object.keys(S.clips).length){err('setupErr','먼저 찍은 영상이 남아 있어요. 위에서 이어 찍거나, 찍은 영상 보기에서 모두 지운 뒤 새로 시작해 주세요.');return}
+  var full=document.querySelector('[name=len]:checked').value==='full';
+  S={who:who,order:full?QUESTIONS.map(function(_,i){return i}):SHORT.slice(),at:0,clips:{},open:null,cuts:0,camera:''};
+  await saveS();toPrep();
+};
+async function toPrep(){
+  show('prep');err('prepErr','');$('space').textContent='';
+  try{
+    if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+    var q=await navigator.storage.estimate(),left=q.quota-q.usage,need=S.order.length>3?2e9:3e8;
+    if(left<need){$('space').textContent='저장할 공간이 약 '+size(left)+' 남았어요. 안 쓰는 사진이나 앱을 지우고 찍으면 안전해요.';$('space').className='small warn'}
+  }catch(e){}
+}
+$('camOn').onclick=function(){if(!$('agree').checked){err('prepErr','촬영 동의에 표시해 주세요.');return}err('prepErr','');go()};
+$('agree').onchange=function(){err('prepErr','')};
+$('prepBack').onclick=function(){show('intro');resumeCard()};
+$('resumeGo').onclick=function(){if(check())toPrep()};
+$('resumeView').onclick=results;
+$('leave').onclick=finishAll;
+$('more').onclick=function(){
+  var i=S.order.findIndex(function(q){return !S.clips[q]});if(i>=0)S.at=i;
+  if($('agree').checked)go();else toPrep();
+};
+$('copy').onclick=async function(){
+  var b=this;
+  try{await navigator.clipboard.writeText($('report').textContent);b.textContent='복사했어요'}
+  catch(e){var r=document.createRange();r.selectNodeContents($('report'));var s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='글을 길게 눌러 복사해 주세요'}
+  setTimeout(function(){b.textContent='결과 복사하기'},3000);
+};
+$('wipe').onclick=function(){$('wipeSure').hidden=false;$('wipeAsk').hidden=true};
+$('wipeNo').onclick=function(){$('wipeSure').hidden=true;$('wipeAsk').hidden=false};
+$('wipeYes').onclick=async function(){
+  await tx('chunks','readwrite',function(s){s.clear()});await tx('meta','readwrite',function(s){s.clear()});
+  S=null;$('wipeNo').onclick();$('agree').checked=false;show('intro');resumeCard();
+};
+$('openOut').onclick=function(){location.href='kakaotalk://web/openExternal?url='+encodeURIComponent(location.href)};
+document.addEventListener('visibilitychange',async function(){
+  if(document.hidden)interrupt('화면이 꺼지거나 다른 앱으로 넘어갔어요.');
+  else if(stream&&navigator.wakeLock){try{lock=await navigator.wakeLock.request('screen')}catch(e){}}
+});
+window.addEventListener('beforeunload',function(e){if(state==='rec'){e.preventDefault();e.returnValue=''}});
+
+function resumeCard(){
+  var n=S?Object.keys(S.clips).length:0;$('resume').hidden=!n;
+  if(n)$('resumeText').textContent=S.who+' 편, 질문 '+S.order.length+'개 중 '+n+'개를 찍었어요.';
+}
+async function rescue(){
+  var o=S&&S.open;if(!o)return;
+  var a=await tx('chunks','readonly',function(s){return s.getAll(range(o.take))});
+  if(a.length){
+    var old=S.clips[o.q],by=a.reduce(function(x,y){return x+y.data.byteLength},0);
+    if(!old){S.clips[o.q]={take:o.take,type:o.type,ms:a.length*SLICE,bytes:by,peak:100,cut:'창이 닫혔어요.'}}
+    else await dropTake(o.take);
+    S.cuts++;
+  }
+  S.open=null;await saveS();
+}
+(async function(){
+  mime=pickMime();check();
+  try{db=await openDb();S=await tx('meta','readonly',function(s){return s.get('session')})||null;await rescue();resumeCard()}
+  catch(e){$('blocked').hidden=false;$('blockedText').textContent='이 브라우저에서는 영상을 저장할 수 없어요. 비공개 창이라면 일반 창으로 열어 주세요.'}
+})();
+})();
+</script>
+</body>
+</html>
