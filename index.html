@@ -118,7 +118,7 @@ pre{white-space:pre-wrap;font:15px/1.6 ui-monospace,Menlo,monospace;background:v
 <main id="intro" class="page">
   <p class="pen brand">돌아봄 스튜디오</p>
   <h1 class="pen">오늘, 이야기를 들려주세요</h1>
-  <p class="soft">화면에 나오는 질문을 자녀가 읽고, 부모님이 답하시면 됩니다.</p>
+  <p class="soft" id="lead">화면에 나오는 질문을 자녀가 읽고, 부모님이 답하시면 됩니다.</p>
 
   <div id="blocked" class="note bad" hidden>
     <p id="blockedText"></p>
@@ -133,6 +133,17 @@ pre{white-space:pre-wrap;font:15px/1.6 ui-monospace,Menlo,monospace;background:v
 
   <form id="setup" novalidate>
     <fieldset>
+      <legend>어떤 이야기를 찍을까요?</legend>
+      <div class="pick">
+        <label><input type="radio" name="mode" value="parent" checked><span>부모님 편<br><span class="small">자녀가 묻고 부모님이 답해요</span></span></label>
+        <label><input type="radio" name="mode" value="couple"><span>커플 편<br><span class="small">둘이 번갈아 묻고 답해요</span></span></label>
+      </div>
+    </fieldset>
+    <fieldset id="coupleBox" hidden>
+      <legend>두 분을 어떻게 부를까요?</legend>
+      <input type="text" id="coupleName" maxlength="20" aria-label="두 분 이름" placeholder="예: 지수와 민호 (비워 두어도 돼요)">
+    </fieldset>
+    <fieldset id="whoBox">
       <legend>누구의 이야기를 담을까요?</legend>
       <div class="pick">
         <label><input type="radio" name="who" value="아버지" checked><span>아버지</span></label>
@@ -212,7 +223,7 @@ pre{white-space:pre-wrap;font:15px/1.6 ui-monospace,Menlo,monospace;background:v
 (function(){
 'use strict';
 var $=function(id){return document.getElementById(id)};
-var QUESTIONS=[
+var PARENT=[
  ['성함과 태어난 곳을 말씀해 주세요.','편하게 인사하듯 시작하세요.'],
  ['어릴 때 살던 동네는 어떤 곳이었어요?','집 앞 풍경, 자주 놀던 곳도 물어보세요.'],
  ['어릴 적 꿈은 뭐였어요?','왜 그 꿈을 꾸셨는지도 물어보세요.'],
@@ -235,7 +246,35 @@ var QUESTIONS=[
  ['오늘 저한테 해주고 싶은 말이 있으면 들려주세요.','끝나면 자녀도 한마디 해주세요.']
 ];
 // 720p 2.5Mbps: 코덱 avc1.42E01F(레벨 3.1) 한도와 맞추고 40분에 약 0.8GB. 조각 1초: iOS MP4 화면 멈춤 버그(webkit 315091) 회피
-var SHORT=[2,10,19], SLICE=1000, VBPS=2500000, ABPS=128000, W=1280, H=720, METER_MS=100; // 기본은 세로 촬영(2026-12-16 확정): 폰을 세로로 들면 720x1280으로 찍힌다
+var COUPLE=[
+ ['두 사람을 소개해 주세요. 서로를 뭐라고 부르는지도요.','한 사람씩 번갈아 말해 보세요.'],
+ ['처음 만난 날을 기억나는 대로 이야기해 주세요.','서로 기억이 다른 부분을 찾아보세요.'],
+ ['상대의 첫인상은 어땠어요?','솔직하게, 웃으면서 말해도 좋아요.'],
+ ['처음 둘이서만 만난 날은 어디서 뭘 했어요?','그날 입었던 옷도 기억나나요?'],
+ ['\'이 사람이다\' 싶었던 순간이 있었어요?','각자 한 번씩 말해 보세요.'],
+ ['만나자는 말은 누가, 어떻게 했어요?','그때 했던 대답을 다시 해 보세요.'],
+ ['둘만 아는 별명이나 말버릇이 있어요?','왜 그렇게 부르게 됐는지도요.'],
+ ['함께 간 곳 중 가장 기억에 남는 곳은 어디예요?','다시 가고 싶은지도 말해 보세요.'],
+ ['둘이 가장 크게 웃었던 날은 언제예요?','그 이야기를 지금 다시 해 보세요.'],
+ ['처음으로 크게 다퉜던 일, 기억나요?','어떻게 화해했는지가 중요해요. 말하기 싫으면 건너뛰세요.'],
+ ['상대 덕분에 바뀐 내 모습이 있어요?','작은 습관이어도 좋아요.'],
+ ['힘들 때 상대가 해 준 일 중에 잊지 못하는 게 있어요?','그때 못 한 고맙다는 말도 해 보세요.'],
+ ['상대의 어떤 점이 제일 좋아요?','눈을 보고 말해 보세요.'],
+ ['나만 아는 상대의 귀여운 모습은요?','상대가 부끄러워해도 괜찮아요.'],
+ ['둘이 자주 먹는 음식이나 단골집이 있어요?','처음 같이 먹은 음식도 기억나나요?'],
+ ['요즘 둘이 보내는 평범한 하루는 어때요?','아침부터 밤까지 순서대로 말해 보세요.'],
+ ['앞으로 함께 꼭 해 보고 싶은 일은 뭐예요?','하나씩 번갈아 말해 보세요.'],
+ ['10년 뒤 우리는 어떤 모습일 것 같아요?','사는 곳, 하루, 서로에게 하는 말까지 상상해 보세요.'],
+ ['상대에게 고마웠지만 말하지 못한 게 있어요?','천천히, 한 사람씩요.'],
+ ['이 영상을 다시 볼 미래의 두 사람에게 한마디 해 주세요.','함께 마지막 인사를 해 보세요.']
+];
+// 편마다 질문 목록, 시험용 3문항, 첫 화면 안내
+var SETS={
+ parent:{q:PARENT,short:[2,10,19],lead:'화면에 나오는 질문을 자녀가 읽고, 부모님이 답하시면 됩니다.'},
+ couple:{q:COUPLE,short:[1,12,19],lead:'화면에 나오는 질문을 둘이 번갈아 읽고, 서로에게 답해 주세요.'}
+};
+function set(){return SETS[(S&&S.mode)||'parent']}
+var SLICE=1000, VBPS=2500000, ABPS=128000, W=1280, H=720, METER_MS=100; // 기본은 세로 촬영(2026-12-16 확정): 폰을 세로로 들면 720x1280으로 찍힌다
 var only=null; // 결과 화면에서 한 질문만 다시 찍을 때 그 질문 번호
 var db,S=null,stream=null,rec=null,mime='',cur=null,lock=null,ctx=null,raf=0,tick=0,state='idle',openUrl=null,busy=false;
 
@@ -243,7 +282,7 @@ function show(id){['intro','prep','cam','done'].forEach(function(x){$(x).hidden=
 function err(id,t){$(id).textContent=t;$(id).hidden=!t}
 function mmss(ms){var s=Math.round(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 function size(b){return b>=1e9?(b/1e9).toFixed(2)+'GB':Math.max(b?0.1:0,b/1e6).toFixed(1)+'MB'}
-function ask(i){return QUESTIONS[i][0].split('{p}').join(S.who)}
+function ask(i){return set().q[i][0].split('{p}').join(S.who)}
 
 function openDb(){return new Promise(function(ok,no){
   var r=indexedDB.open('dolabom-test',1);
@@ -331,7 +370,7 @@ function ready(msg){
   stopReplay();state='ready';clearInterval(tick);
   var i=S.order[S.at];
   $('count').textContent=(only!==null?'다시 찍기 · ':'')+'질문 '+(S.at+1)+' / '+S.order.length;$('clock').textContent='';
-  $('q').textContent=ask(i);$('hint').textContent=QUESTIONS[i][1];
+  $('q').textContent=ask(i);$('hint').textContent=set().q[i][1];
   $('camnote').textContent=msg||(portrait()?'두 분 얼굴이 모두 보이면 녹화를 눌러 주세요.':'폰을 세로로 세워 주세요. 두 분 얼굴이 모두 보이면 녹화를 눌러 주세요.');
   $('leave').hidden=false;
   acts([[only!==null?'취소':'건너뛰기','',only!==null?finishAll:skip],['녹화 시작','red',start]]);
@@ -440,7 +479,7 @@ async function save(i,k,btn){
   var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},60000);
 }
 function report(ks,ms,by){
-  var l=['[돌아봄 촬영 시험 결과]','기기: '+navigator.userAgent,'카메라: '+(S.camera||'기록 없음'),'파일 형식: '+(ks.length?S.clips[ks[0]].type:'기록 없음'),
+  var l=['[돌아봄 촬영 시험 결과]','편: '+(S.mode==='couple'?'커플':'부모님'),'기기: '+navigator.userAgent,'카메라: '+(S.camera||'기록 없음'),'파일 형식: '+(ks.length?S.clips[ks[0]].type:'기록 없음'),
    '질문: '+ks.length+'/'+S.order.length,'촬영 시간: '+mmss(ms),'용량: '+size(by)+(ms?' (1분에 '+size(by/(ms/60000))+')':''),'끊김: '+S.cuts+'회','저장 보존: '+(S.persisted===undefined?'확인 안 됨':S.persisted?'허용':'거절'),'따로 보관한 끊긴 영상: '+((S.spare||[]).length)+'개','설정: '+W+'x'+H+', '+(VBPS/1e6)+'Mbps, 조각 '+SLICE+'ms'];
   ks.forEach(function(i){var k=S.clips[i];l.push('  '+(i+1)+'번 '+mmss(k.ms)+' '+size(k.bytes)+' 소리 '+(k.peak<0?'측정 안 됨':k.peak)+(k.cut?' ('+k.cut+')':''))});
   return l.join('\n');
@@ -450,16 +489,24 @@ async function go(){
   try{await camera();ready()}catch(e){show('prep');err('prepErr',camError(e))}
 }
 
+function pickMode(){
+  var m=document.querySelector('[name=mode]:checked').value;
+  $('coupleBox').hidden=m!=='couple';$('whoBox').hidden=m==='couple';$('lead').textContent=SETS[m].lead;err('setupErr','');
+}
+document.querySelectorAll('[name=mode]').forEach(function(r){r.onchange=pickMode});
 document.querySelectorAll('[name=who]').forEach(function(r){r.onchange=function(){$('whoEtc').hidden=r.value!=='etc';if(r.value==='etc')$('whoEtc').focus();err('setupErr','')}});
 $('whoEtc').oninput=function(){err('setupErr','')};
 $('setup').onsubmit=async function(e){
   e.preventDefault();
   if(!check())return;
-  var who=document.querySelector('[name=who]:checked').value;if(who==='etc')who=$('whoEtc').value.trim();
+  var mode=document.querySelector('[name=mode]:checked').value,who;
+  if(mode==='couple')who=$('coupleName').value.trim()||'두 사람';
+  else{who=document.querySelector('[name=who]:checked').value;if(who==='etc')who=$('whoEtc').value.trim()}
   if(!who){err('setupErr','부르는 호칭을 써 주세요.');return}
   if(S&&Object.keys(S.clips).length){err('setupErr','먼저 찍은 영상이 남아 있어요. 위에서 이어 찍거나, 찍은 영상 보기에서 모두 지운 뒤 새로 시작해 주세요.');return}
   var full=document.querySelector('[name=len]:checked').value==='full';
-  S={who:who,order:full?QUESTIONS.map(function(_,i){return i}):SHORT.slice(),at:0,clips:{},open:null,cuts:0,camera:''};
+  var qs=SETS[mode];
+  S={mode:mode,who:who,order:full?qs.q.map(function(_,i){return i}):qs.short.slice(),at:0,clips:{},open:null,cuts:0,camera:''};
   await saveS();toPrep();
 };
 async function toPrep(){
@@ -509,7 +556,7 @@ window.addEventListener('beforeunload',function(e){if(state==='rec'){e.preventDe
 
 function resumeCard(){
   var n=S?Object.keys(S.clips).length:0;$('resume').hidden=!n;
-  if(n)$('resumeText').textContent=S.who+' 편, 질문 '+S.order.length+'개 중 '+n+'개를 찍었어요.';
+  if(n)$('resumeText').textContent=(S.mode==='couple'?S.who+'(커플 편)':S.who+' 편')+', 질문 '+S.order.length+'개 중 '+n+'개를 찍었어요.';
 }
 async function rescue(){
   var o=S&&S.open;if(!o)return;
