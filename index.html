@@ -66,6 +66,14 @@ input[type=text]{width:100%;min-height:56px;padding:10px 14px;border:1.5px solid
 .meter i{display:block;height:100%;width:100%;background:#7fd3a3;transform:scaleX(0);transform-origin:left}
 .camnote{text-align:center;font-size:16px;margin:0 0 12px}
 .xbtn{border:0;background:transparent;color:#fff;min-height:44px;padding:6px 4px;text-decoration:underline;text-underline-offset:4px;font-size:16px}
+/* 세로 화면(기본): 질문 - 영상 - 버튼을 위아래로 나눠 얼굴을 가리지 않게 */
+@media (orientation:portrait){
+ #cam{display:flex;flex-direction:column}
+ #cam .top{order:-1}
+ #cam .top,#cam .bot{position:relative;background:#111}
+ #cam video{position:relative;inset:auto;flex:1;min-height:0;width:100%;height:auto}
+ .q{font-size:clamp(22px,6vw,32px)}
+}
 /* 가로 화면: 영상은 왼쪽, 질문과 버튼은 오른쪽 칸 (얼굴을 가리지 않게) */
 @media (orientation:landscape){
  #cam{--side:min(40vw,400px)}
@@ -141,8 +149,8 @@ pre{white-space:pre-wrap;font:15px/1.6 ui-monospace,Menlo,monospace;background:v
 <main id="prep" class="page" hidden>
   <h2>찍기 전에 확인해 주세요</h2>
   <ul class="list">
-    <li><b>나란히 앉아 주세요</b><span class="soft">두 분 얼굴이 모두 화면에 들어와야 해요.</span></li>
-    <li><b>폰을 가로로 세워 주세요</b><span class="soft">컵이나 책에 기대고, 팔을 뻗으면 닿을 거리에 두세요.</span></li>
+    <li><b>나란히 앉아 주세요</b><span class="soft">두 분 얼굴이 모두 화면에 들어오도록 폰을 조금 멀리 두세요.</span></li>
+    <li><b>폰을 세로로 세워 주세요</b><span class="soft">컵이나 책에 기대 두고, 찍는 동안 돌리지 마세요.</span></li>
     <li><b>충전기를 꽂아 주세요</b><span class="soft">40분을 찍으면 배터리가 많이 줄어요.</span></li>
     <li><b>방해 금지 모드를 켜 주세요</b><span class="soft">전화가 오면 촬영이 멈출 수 있어요.</span></li>
   </ul>
@@ -220,7 +228,7 @@ var QUESTIONS=[
  ['오늘 저한테 해주고 싶은 말이 있으면 들려주세요.','끝나면 자녀도 한마디 해주세요.']
 ];
 // 720p 2.5Mbps: 코덱 avc1.42E01F(레벨 3.1) 한도와 맞추고 40분에 약 0.8GB. 조각 1초: iOS MP4 화면 멈춤 버그(webkit 315091) 회피
-var SHORT=[2,10,19], SLICE=1000, VBPS=2500000, ABPS=128000, W=1280, H=720, METER_MS=100;
+var SHORT=[2,10,19], SLICE=1000, VBPS=2500000, ABPS=128000, W=1280, H=720, METER_MS=100; // 기본은 세로 촬영(2026-12-16 확정): 폰을 세로로 들면 720x1280으로 찍힌다
 var db,S=null,stream=null,rec=null,mime='',cur=null,lock=null,ctx=null,raf=0,tick=0,state='idle',openUrl=null,busy=false;
 
 function show(id){['intro','prep','cam','done'].forEach(function(x){$(x).hidden=x!==id});window.scrollTo(0,0)}
@@ -316,7 +324,7 @@ function ready(msg){
   var i=S.order[S.at];
   $('count').textContent='질문 '+(S.at+1)+' / '+S.order.length;$('clock').textContent='';
   $('q').textContent=ask(i);$('hint').textContent=QUESTIONS[i][1];
-  $('camnote').textContent=msg||(portrait()?'폰을 가로로 눕혀 주세요. 두 분 얼굴이 모두 보이면 녹화를 눌러 주세요.':'두 분 얼굴이 모두 보이면 녹화를 눌러 주세요.');
+  $('camnote').textContent=msg||(portrait()?'두 분 얼굴이 모두 보이면 녹화를 눌러 주세요.':'폰을 세로로 세워 주세요. 두 분 얼굴이 모두 보이면 녹화를 눌러 주세요.');
   $('leave').hidden=false;
   acts([['건너뛰기','',skip],['녹화 시작','red',start]]);
 }
