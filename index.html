@@ -26,6 +26,9 @@ p{margin:0 0 14px}
 .soft{color:var(--soft)}
 .small{font-size:15px}
 .brand{font-size:24px;margin:0 0 44px}
+button{-webkit-tap-highlight-color:rgba(0,0,0,.12);transition:transform .08s ease,opacity .08s ease,background-color .12s ease}
+button:active{transform:scale(.96);opacity:.7}
+button:disabled{opacity:.5}
 .btn{display:block;width:100%;min-height:60px;padding:14px 20px;border-radius:12px;border:1.5px solid var(--ink);background:transparent;font-weight:700;font-size:19px}
 .btn.main{background:var(--ink);color:#fff}
 .btn+.btn{margin-top:12px}
@@ -36,13 +39,17 @@ legend,.label{font-weight:700;margin-bottom:10px;padding:0;display:block}
 .pick label{display:block;position:relative}
 .pick input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0}
 .pick label>span{display:block;min-height:58px;padding:14px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);text-align:center;font-weight:500}
-.pick label>input:checked+span{border:2.5px solid var(--ink);font-weight:700}
+.pick label>span{transition:transform .08s ease,background-color .12s ease}
+.pick label:active>span{transform:scale(.97);background:#e6e8e5}
+.pick label>input:checked+span{border:2.5px solid var(--ink);background:var(--ink);color:#fff;font-weight:700}
+.pick label>input:checked+span .small{color:#e3e5e3}
 .pick input:focus-visible+span{outline:3px solid #2a6fb0;outline-offset:3px}
 input[type=text]{width:100%;min-height:56px;padding:10px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);margin-top:10px}
 .list{list-style:none;margin:0 0 26px;padding:0;border-top:1px solid var(--line)}
 .list li{padding:14px 0;border-bottom:1px solid var(--line)}
 .list b{display:block}
 .agree{display:flex;gap:14px;align-items:flex-start;margin:0 0 24px}
+.agree{cursor:pointer}
 .agree input{width:28px;height:28px;flex:none;margin:1px 0 0;accent-color:var(--ink)}
 .note{padding:14px 16px;border-radius:12px;background:var(--card);border:1.5px solid var(--line);margin:0 0 22px}
 .note.bad{border-color:var(--rec)}
@@ -229,6 +236,7 @@ var QUESTIONS=[
 ];
 // 720p 2.5Mbps: 코덱 avc1.42E01F(레벨 3.1) 한도와 맞추고 40분에 약 0.8GB. 조각 1초: iOS MP4 화면 멈춤 버그(webkit 315091) 회피
 var SHORT=[2,10,19], SLICE=1000, VBPS=2500000, ABPS=128000, W=1280, H=720, METER_MS=100; // 기본은 세로 촬영(2026-12-16 확정): 폰을 세로로 들면 720x1280으로 찍힌다
+var only=null; // 결과 화면에서 한 질문만 다시 찍을 때 그 질문 번호
 var db,S=null,stream=null,rec=null,mime='',cur=null,lock=null,ctx=null,raf=0,tick=0,state='idle',openUrl=null,busy=false;
 
 function show(id){['intro','prep','cam','done'].forEach(function(x){$(x).hidden=x!==id});window.scrollTo(0,0)}
@@ -322,11 +330,11 @@ function portrait(){return window.innerHeight>window.innerWidth}
 function ready(msg){
   stopReplay();state='ready';clearInterval(tick);
   var i=S.order[S.at];
-  $('count').textContent='질문 '+(S.at+1)+' / '+S.order.length;$('clock').textContent='';
+  $('count').textContent=(only!==null?'다시 찍기 · ':'')+'질문 '+(S.at+1)+' / '+S.order.length;$('clock').textContent='';
   $('q').textContent=ask(i);$('hint').textContent=QUESTIONS[i][1];
   $('camnote').textContent=msg||(portrait()?'두 분 얼굴이 모두 보이면 녹화를 눌러 주세요.':'폰을 세로로 세워 주세요. 두 분 얼굴이 모두 보이면 녹화를 눌러 주세요.');
   $('leave').hidden=false;
-  acts([['건너뛰기','',skip],['녹화 시작','red',start]]);
+  acts([[only!==null?'취소':'건너뛰기','',only!==null?finishAll:skip],['녹화 시작','red',start]]);
 }
 async function start(){
   if(state!=='ready'||busy)return;busy=true;
@@ -385,19 +393,20 @@ async function finish(c){
 }
 function after(c){
   state='after';$('clock').textContent=mmss(S.clips[c.q].ms);$('leave').hidden=false;
-  var last=S.at===S.order.length-1,quiet=c.peak<0.06;
+  var last=only!==null||S.at===S.order.length-1,quiet=c.peak<0.06;
   $('camnote').textContent=c.cut?c.cut+' 여기까지는 저장했어요.':quiet?'목소리가 작게 들려요. 폰을 조금 가까이 두고 다시 찍어보세요.':'저장했어요.';
-  acts([['다시 찍기','',function(){ready()}],['확인하기','',function(){replay(c.q)}],[last?'다 찍었어요':'다음 질문','go',next]]);
+  acts([['다시 찍기','',function(){ready()}],['확인하기','',function(){replay(c.q)}],[only!==null?'완료':last?'다 찍었어요':'다음 질문','go',next]]);
 }
 async function replay(q){
   var k=S.clips[q],b=await readTake(k.take,k.type);if(openUrl)URL.revokeObjectURL(openUrl);
   openUrl=URL.createObjectURL(b);var r=$('replay');r.src=openUrl;r.hidden=false;$('live').hidden=true;r.play().catch(function(){});
 }
 async function next(){
+  if(only!==null){finishAll();return}
   if(S.at<S.order.length-1){S.at++;await saveS();ready()}else finishAll();
 }
 function skip(){if(state==='ready')next()}
-function finishAll(){stopReplay();closeCam();state='idle';results()}
+function finishAll(){only=null;stopReplay();closeCam();state='idle';results()}
 
 function results(){
   show('done');
@@ -417,7 +426,7 @@ function results(){
     add('재생',async function(){var v=d.querySelector('video');if(v){URL.revokeObjectURL(v.src);v.remove();this.textContent='재생';return}
       this.textContent='닫기';v=document.createElement('video');v.controls=true;v.playsInline=true;v.src=URL.createObjectURL(await readTake(k.take,k.type));d.append(v);v.play().catch(function(){})});
     var sv=add('폰에 저장',function(){save(i,k,sv)});
-    add('다시 찍기',async function(){S.at=S.order.indexOf(i);await saveS();go()});
+    add('다시 찍기',async function(){only=i;S.at=S.order.indexOf(i);await saveS();go()});
     d.append(m);box.append(d);
   });
   $('report').textContent=report(ks,ms,by);
@@ -461,13 +470,14 @@ async function toPrep(){
     if(left<need){$('space').textContent='저장할 공간이 약 '+size(left)+' 남았어요. 안 쓰는 사진이나 앱을 지우고 찍으면 안전해요.';$('space').className='small warn'}
   }catch(e){}
 }
-$('camOn').onclick=function(){if(!$('agree').checked){err('prepErr','촬영 동의에 표시해 주세요.');return}err('prepErr','');go()};
+$('camOn').onclick=async function(){if(!$('agree').checked){err('prepErr','촬영 동의에 표시해 주세요.');return}err('prepErr','');var b=this;b.disabled=true;b.textContent='카메라 켜는 중…';try{await go()}finally{b.disabled=false;b.textContent='카메라 켜기'}};
 $('agree').onchange=function(){err('prepErr','')};
 $('prepBack').onclick=function(){show('intro');resumeCard()};
 $('resumeGo').onclick=function(){if(check())toPrep()};
 $('resumeView').onclick=results;
 $('leave').onclick=finishAll;
 $('more').onclick=function(){
+  only=null;
   var i=S.order.findIndex(function(q){return !S.clips[q]});if(i>=0)S.at=i;
   if($('agree').checked)go();else toPrep();
 };
@@ -490,6 +500,7 @@ function openOutside(){
   else $('blockedText').textContent='오른쪽 아래(또는 위) 메뉴에서 "Safari로 열기"를 눌러 주세요.';
 }
 $('openOut').onclick=openOutside;
+document.addEventListener('touchstart',function(){},{passive:true});
 document.addEventListener('visibilitychange',async function(){
   if(document.hidden)interrupt('화면이 꺼지거나 다른 앱으로 넘어갔어요.');
   else if(stream&&navigator.wakeLock){try{lock=await navigator.wakeLock.request('screen')}catch(e){}}
