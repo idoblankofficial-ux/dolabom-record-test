@@ -66,6 +66,15 @@ input[type=text]{width:100%;min-height:56px;padding:10px 14px;border:1.5px solid
 .meter i{display:block;height:100%;width:100%;background:#7fd3a3;transform:scaleX(0);transform-origin:left}
 .camnote{text-align:center;font-size:16px;margin:0 0 12px}
 .xbtn{border:0;background:transparent;color:#fff;min-height:44px;padding:6px 4px;text-decoration:underline;text-underline-offset:4px;font-size:16px}
+/* 가로 화면: 영상은 왼쪽, 질문과 버튼은 오른쪽 칸 (얼굴을 가리지 않게) */
+@media (orientation:landscape){
+ #cam{--side:min(40vw,400px)}
+ #cam video{right:var(--side);width:calc(100% - var(--side))}
+ .top,.bot{left:auto;right:0;width:var(--side);background:#111}
+ .top{bottom:auto}
+ .acts{flex-wrap:wrap}
+ .acts button{flex:1 1 40%}
+}
 @media (orientation:landscape) and (max-height:520px){
  .top{padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:8px}
  .hint{display:none}
@@ -210,7 +219,8 @@ var QUESTIONS=[
  ['제가 {p}를 어떤 사람으로 기억하면 좋겠어요?','천천히 생각하실 시간을 드리세요.'],
  ['오늘 저한테 해주고 싶은 말이 있으면 들려주세요.','끝나면 자녀도 한마디 해주세요.']
 ];
-var SHORT=[2,10,19], SLICE=4000, VBPS=5000000, ABPS=128000;
+// 720p 2.5Mbps: 코덱 avc1.42E01F(레벨 3.1) 한도와 맞추고 40분에 약 0.8GB. 조각 1초: iOS MP4 화면 멈춤 버그(webkit 315091) 회피
+var SHORT=[2,10,19], SLICE=1000, VBPS=2500000, ABPS=128000, W=1280, H=720, METER_MS=100;
 var db,S=null,stream=null,rec=null,mime='',cur=null,lock=null,ctx=null,raf=0,tick=0,state='idle',openUrl=null,busy=false;
 
 function show(id){['intro','prep','cam','done'].forEach(function(x){$(x).hidden=x!==id});window.scrollTo(0,0)}
@@ -241,9 +251,9 @@ function pickMime(){
   return '';
 }
 function check(){
-  var ua=navigator.userAgent,kakao=/KAKAOTALK/i.test(ua),m='';
+  var ua=navigator.userAgent,kakao=/KAKAOTALK/i.test(ua),inapp=kakao||/NAVER\(inapp|Instagram|FBAN|FBAV|Line\//i.test(ua),m='';
   if(!window.isSecureContext)m='이 주소에서는 카메라를 켤 수 없어요. https로 시작하는 주소로 열어 주세요.';
-  else if(kakao){m='카카오톡 안에서는 촬영이 끊길 수 있어요. 아래 버튼을 눌러 폰의 기본 브라우저로 열어 주세요.';$('openOut').hidden=false}
+  else if(inapp){m='앱 안에서는 카메라가 켜지지 않을 수 있어요. 아래 버튼을 눌러 '+(/Android/i.test(ua)?'크롬':'사파리')+'로 열어 주세요.';$('openOut').hidden=false}
   else if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder)m='이 브라우저에서는 촬영할 수 없어요. 아이폰은 사파리, 갤럭시는 크롬으로 열어 주세요.';
   $('blocked').hidden=!m;$('blockedText').textContent=m;
   return !m;
@@ -257,36 +267,38 @@ function camError(e){
   return '카메라를 켜지 못했어요. 페이지를 새로 고친 뒤 다시 해보세요.';
 }
 async function camera(){
-  if(stream&&stream.getTracks().every(function(t){return t.readyState==='live'}))return;
+  if(stream&&stream.getTracks().every(function(t){return t.readyState==='live'&&!t.muted}))return;
   closeCam();
   stream=await navigator.mediaDevices.getUserMedia({
-    video:{facingMode:'user',width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}},
+    video:{facingMode:'user',width:{ideal:W},height:{ideal:H},frameRate:{ideal:30}},
     audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
   $('live').srcObject=stream;
   $('live').play().catch(function(){});
   stream.getTracks().forEach(function(t){t.addEventListener('ended',function(){interrupt('카메라가 꺼졌어요.')})});
-  var v=stream.getVideoTracks()[0].getSettings();S.camera=(v.width||'?')+'x'+(v.height||'?');
+  await firstFrame();var lv=$('live'),v=stream.getVideoTracks()[0].getSettings();
+  S.camera=(lv.videoWidth||v.width||'?')+'x'+(lv.videoHeight||v.height||'?')+(lv.videoWidth&&lv.videoWidth<lv.videoHeight?' (세로)':' (가로)');
   meter();
   try{if(navigator.wakeLock)lock=await navigator.wakeLock.request('screen')}catch(e){}
 }
+function firstFrame(){var lv=$('live');return lv.videoWidth?Promise.resolve():new Promise(function(ok){var t=setTimeout(ok,3000);lv.addEventListener('loadeddata',function(){clearTimeout(t);ok()},{once:true})})}
 function meter(){
   var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
   try{
     if(ctx)ctx.close();
     ctx=new AC();var a=ctx.createAnalyser();a.fftSize=1024;ctx.createMediaStreamSource(stream).connect(a);
     var d=new Uint8Array(a.fftSize);
-    cancelAnimationFrame(raf);
+    clearTimeout(raf);
     (function loop(){
       a.getByteTimeDomainData(d);var m=0;for(var i=0;i<d.length;i++)m=Math.max(m,Math.abs(d[i]-128));
       var v=Math.min(1,m/64);$('level').style.transform='scaleX('+v+')';
       if(cur)cur.peak=Math.max(cur.peak,v);
-      raf=requestAnimationFrame(loop);
+      raf=setTimeout(loop,METER_MS);
     })();
     if(ctx.state==='suspended')ctx.resume();
   }catch(e){}
 }
 function closeCam(){
-  cancelAnimationFrame(raf);
+  clearTimeout(raf);
   if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}
   if(ctx){ctx.close().catch(function(){});ctx=null}
   if(lock){lock.release().catch(function(){});lock=null}
@@ -298,12 +310,13 @@ function acts(list){
   list.forEach(function(a){var b=document.createElement('button');b.type='button';b.textContent=a[0];b.className=a[1]||'';b.onclick=a[2];box.appendChild(b)});
 }
 function stopReplay(){var r=$('replay');r.pause();r.removeAttribute('src');r.load();r.hidden=true;$('live').hidden=false;if(openUrl){URL.revokeObjectURL(openUrl);openUrl=null}}
+function portrait(){return window.innerHeight>window.innerWidth}
 function ready(msg){
   stopReplay();state='ready';clearInterval(tick);
   var i=S.order[S.at];
   $('count').textContent='질문 '+(S.at+1)+' / '+S.order.length;$('clock').textContent='';
   $('q').textContent=ask(i);$('hint').textContent=QUESTIONS[i][1];
-  $('camnote').textContent=msg||'두 분 얼굴이 모두 보이면 녹화를 눌러 주세요.';
+  $('camnote').textContent=msg||(portrait()?'폰을 가로로 눕혀 주세요. 두 분 얼굴이 모두 보이면 녹화를 눌러 주세요.':'두 분 얼굴이 모두 보이면 녹화를 눌러 주세요.');
   $('leave').hidden=false;
   acts([['건너뛰기','',skip],['녹화 시작','red',start]]);
 }
@@ -321,13 +334,13 @@ async function start(){
     var c=cur;
     rec.ondataavailable=function(e){
       if(!e.data||!e.data.size)return;
-      var n=c.n++;c.bytes+=e.data.size;
-      c.writes=c.writes.then(function(){return e.data.arrayBuffer()}).then(function(b){return putChunk(c.take,n,b)}).catch(function(x){if(!c.fail){c.fail=x;if(rec&&rec.state==='recording')rec.stop()}});
+      var n=c.n++,sz=e.data.size;
+      c.writes=c.writes.then(function(){return e.data.arrayBuffer()}).then(function(b){return putChunk(c.take,n,b)}).then(function(){c.bytes+=sz}).catch(function(x){if(!c.fail){c.fail=x;if(rec&&rec.state==='recording')rec.stop()}});
     };
     rec.onerror=function(){interrupt('녹화가 끊겼어요.')};
     rec.onstop=function(){finish(c)};
     rec.start(SLICE);cur.began=Date.now();state='rec';
-    $('leave').hidden=true;$('camnote').textContent='녹화 중이에요. 천천히 말씀하세요.';
+    $('leave').hidden=true;$('camnote').textContent='녹화 중이에요. 폰은 돌리지 말고 천천히 말씀하세요.';
     var draw=function(){var s=document.createElement('span');s.className='dot';$('clock').textContent=mmss(Date.now()-c.began);$('clock').prepend(s)};
     draw();tick=setInterval(draw,500);
     acts([['답변 끝','go',function(){if(state==='rec'&&rec.state==='recording'&&Date.now()-c.began>1000){state='saving';acts([]);$('camnote').textContent='저장하고 있어요.';rec.stop()}}]]);
@@ -345,12 +358,19 @@ async function finish(c){
   cur=null;rec=null;
   try{
     if(c.bytes){
-      var old=S.clips[c.q];
-      S.clips[c.q]={take:c.take,type:c.type,ms:ms,bytes:c.bytes,peak:Math.round(c.peak*100),cut:c.cut||(c.fail?'저장 오류':'')};
-      S.open=null;if(c.cut||c.fail)S.cuts++;await saveS();
-      if(old&&old.take!==c.take)await dropTake(old.take);
+      var old=S.clips[c.q],clip={take:c.take,type:c.type,ms:ms,bytes:c.bytes,peak:Math.round(c.peak*100),cut:c.cut||(c.fail?'저장 오류':'')};
+      if(c.cut||c.fail)S.cuts++;
+      if(old&&old.take!==c.take&&clip.cut&&!old.cut){
+        // 다시 찍다가 끊긴 경우: 먼저 잘 찍은 영상을 그대로 두고, 끊긴 영상은 따로 보관
+        (S.spare=S.spare||[]).push(Object.assign({q:c.q},clip));c.kept=true;
+      }else{
+        S.clips[c.q]=clip;
+        if(old&&old.take!==c.take)await dropTake(old.take);
+      }
+      S.open=null;await saveS();
     }
   }catch(e){c.fail=e}
+  if(c.kept){ready((c.cut||'저장 오류가 났어요.')+' 먼저 찍은 영상은 그대로 있어요. 다시 찍거나 다음 질문으로 넘어가세요.');acts([['다음 질문','go',next],['다시 녹화','red',start]]);return}
   if(c.fail){ready('저장 공간이 부족할 수 있어요. 폰의 공간을 비우고 다시 찍어 주세요.');return}
   if(!c.bytes){ready('녹화된 내용이 없어요. 다시 찍어 주세요.');return}
   after(c);
@@ -383,7 +403,7 @@ function results(){
     var k=S.clips[i],d=document.createElement('section'),h=document.createElement('h3'),p=document.createElement('p'),m=document.createElement('div');
     d.className='clip';h.textContent=ask(i);p.className='small soft';p.style.margin='0';p.textContent=mmss(k.ms)+' · '+size(k.bytes);
     d.append(h,p);
-    if(k.cut||k.peak<6){var w=document.createElement('p');w.className='small warn';w.style.margin='4px 0 0';w.textContent=k.cut?'중간에 끊긴 영상이에요.':'목소리가 작게 녹음됐어요.';d.append(w)}
+    if(k.cut||(k.peak>=0&&k.peak<6)){var w=document.createElement('p');w.className='small warn';w.style.margin='4px 0 0';w.textContent=k.cut?'중간에 끊긴 영상이에요.':'목소리가 작게 녹음됐어요.';d.append(w)}
     m.className='mini';
     function add(t,f){var b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=f;m.append(b);return b}
     add('재생',async function(){var v=d.querySelector('video');if(v){URL.revokeObjectURL(v.src);v.remove();this.textContent='재생';return}
@@ -404,8 +424,8 @@ async function save(i,k,btn){
 }
 function report(ks,ms,by){
   var l=['[돌아봄 촬영 시험 결과]','기기: '+navigator.userAgent,'카메라: '+(S.camera||'기록 없음'),'파일 형식: '+(ks.length?S.clips[ks[0]].type:'기록 없음'),
-   '질문: '+ks.length+'/'+S.order.length,'촬영 시간: '+mmss(ms),'용량: '+size(by)+(ms?' (1분에 '+size(by/(ms/60000))+')':''),'끊김: '+S.cuts+'회'];
-  ks.forEach(function(i){var k=S.clips[i];l.push('  '+(i+1)+'번 '+mmss(k.ms)+' '+size(k.bytes)+' 소리 '+k.peak+(k.cut?' ('+k.cut+')':''))});
+   '질문: '+ks.length+'/'+S.order.length,'촬영 시간: '+mmss(ms),'용량: '+size(by)+(ms?' (1분에 '+size(by/(ms/60000))+')':''),'끊김: '+S.cuts+'회','저장 보존: '+(S.persisted===undefined?'확인 안 됨':S.persisted?'허용':'거절'),'따로 보관한 끊긴 영상: '+((S.spare||[]).length)+'개','설정: '+W+'x'+H+', '+(VBPS/1e6)+'Mbps, 조각 '+SLICE+'ms'];
+  ks.forEach(function(i){var k=S.clips[i];l.push('  '+(i+1)+'번 '+mmss(k.ms)+' '+size(k.bytes)+' 소리 '+(k.peak<0?'측정 안 됨':k.peak)+(k.cut?' ('+k.cut+')':''))});
   return l.join('\n');
 }
 async function go(){
@@ -428,7 +448,7 @@ $('setup').onsubmit=async function(e){
 async function toPrep(){
   show('prep');err('prepErr','');$('space').textContent='';
   try{
-    if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+    if(navigator.storage&&navigator.storage.persist){S.persisted=await navigator.storage.persist();await saveS()}
     var q=await navigator.storage.estimate(),left=q.quota-q.usage,need=S.order.length>3?2e9:3e8;
     if(left<need){$('space').textContent='저장할 공간이 약 '+size(left)+' 남았어요. 안 쓰는 사진이나 앱을 지우고 찍으면 안전해요.';$('space').className='small warn'}
   }catch(e){}
@@ -455,7 +475,13 @@ $('wipeYes').onclick=async function(){
   await tx('chunks','readwrite',function(s){s.clear()});await tx('meta','readwrite',function(s){s.clear()});
   S=null;$('wipeNo').onclick();$('agree').checked=false;show('intro');resumeCard();
 };
-$('openOut').onclick=function(){location.href='kakaotalk://web/openExternal?url='+encodeURIComponent(location.href)};
+function openOutside(){
+  var ua=navigator.userAgent;
+  if(/Android/i.test(ua))location.href='intent://'+location.host+location.pathname+location.search+'#Intent;scheme=https;package=com.android.chrome;end';
+  else if(/KAKAOTALK/i.test(ua))location.href='kakaotalk://web/openExternal?url='+encodeURIComponent(location.href);
+  else $('blockedText').textContent='오른쪽 아래(또는 위) 메뉴에서 "Safari로 열기"를 눌러 주세요.';
+}
+$('openOut').onclick=openOutside;
 document.addEventListener('visibilitychange',async function(){
   if(document.hidden)interrupt('화면이 꺼지거나 다른 앱으로 넘어갔어요.');
   else if(stream&&navigator.wakeLock){try{lock=await navigator.wakeLock.request('screen')}catch(e){}}
@@ -471,14 +497,14 @@ async function rescue(){
   var a=await tx('chunks','readonly',function(s){return s.getAll(range(o.take))});
   if(a.length){
     var old=S.clips[o.q],by=a.reduce(function(x,y){return x+y.data.byteLength},0);
-    if(!old){S.clips[o.q]={take:o.take,type:o.type,ms:a.length*SLICE,bytes:by,peak:100,cut:'창이 닫혔어요.'}}
+    if(!old){S.clips[o.q]={take:o.take,type:o.type,ms:a.length*SLICE,bytes:by,peak:-1,cut:'창이 닫혔어요.'}}
     else await dropTake(o.take);
     S.cuts++;
   }
   S.open=null;await saveS();
 }
 (async function(){
-  mime=pickMime();check();
+  mime=pickMime();if(!check()&&/KAKAOTALK/i.test(navigator.userAgent))openOutside();
   try{db=await openDb();S=await tx('meta','readonly',function(s){return s.get('session')})||null;await rescue();resumeCard()}
   catch(e){$('blocked').hidden=false;$('blockedText').textContent='이 브라우저에서는 영상을 저장할 수 없어요. 비공개 창이라면 일반 창으로 열어 주세요.'}
 })();
