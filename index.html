@@ -269,11 +269,26 @@ var COUPLE=[
  ['이 영상을 다시 볼 미래의 두 사람에게 한마디 해 주세요.','함께 마지막 인사를 해 보세요.']
 ];
 // 편마다 질문 목록, 시험용 3문항, 첫 화면 안내
+// 몸풀기 질문: 본 질문 전에 카메라에 익숙해지도록 가볍게 묻는다. 본 질문 목록 뒤에 붙여 번호(20~)로 쓴다.
+var PARENT_WARM=[
+ ['어릴 때 별명이 뭐였어요?','가볍게 답해 보세요. 카메라에 익숙해지는 시간이에요.'],
+ ['처음 극장에서 본 영화는 뭐였어요?','누구랑 갔는지도 물어보세요.'],
+ ['젊을 때 유행하던 옷이나 머리, 해 보셨어요?','웃으면서 편하게 이야기하세요.']
+];
+var COUPLE_WARM=[
+ ['서로의 폰에 어떤 이름으로 저장돼 있어요?','가볍게 답해 보세요. 카메라에 익숙해지는 시간이에요.'],
+ ['둘의 노래를 하나 고른다면?','왜 그 노래인지도 말해 보세요.'],
+ ['상대가 해 준 음식 중에 최고는 뭐였어요?','솔직한 최악도 같이 말해 보세요.']
+];
 var SETS={
- parent:{q:PARENT,short:[2,10,19],lead:'화면에 나오는 질문을 자녀가 읽고, 부모님이 답하시면 됩니다.'},
- couple:{q:COUPLE,short:[1,12,19],lead:'화면에 나오는 질문을 둘이 번갈아 읽고, 서로에게 답해 주세요.'}
+ parent:{q:PARENT.concat(PARENT_WARM),main:PARENT.length,short:[2,10,19],lead:'화면에 나오는 질문을 자녀가 읽고, 부모님이 답하시면 됩니다.'},
+ couple:{q:COUPLE.concat(COUPLE_WARM),main:COUPLE.length,short:[1,12,19],lead:'화면에 나오는 질문을 둘이 번갈아 읽고, 서로에게 답해 주세요.'}
 };
 function set(){return SETS[(S&&S.mode)||'parent']}
+function isWarm(i){return i>=set().main}
+// 화면·결과에 쓰는 이름: 몸풀기 1, 질문 3 처럼
+function label(i){return isWarm(i)?'몸풀기 '+(i-set().main+1):'질문 '+(i+1)}
+function warmIds(n){var m=SETS[S.mode].main,a=[];for(var k=0;k<n;k++)a.push(m+k);return a}
 var SLICE=1000, VBPS=2500000, ABPS=128000, W=1280, H=720, METER_MS=100; // 기본은 세로 촬영(2026-12-16 확정): 폰을 세로로 들면 720x1280으로 찍힌다
 var only=null; // 결과 화면에서 한 질문만 다시 찍을 때 그 질문 번호
 var db,S=null,stream=null,rec=null,mime='',cur=null,lock=null,ctx=null,raf=0,tick=0,state='idle',openUrl=null,busy=false;
@@ -369,7 +384,9 @@ function portrait(){return window.innerHeight>window.innerWidth}
 function ready(msg){
   stopReplay();state='ready';clearInterval(tick);
   var i=S.order[S.at];
-  $('count').textContent=(only!==null?'다시 찍기 · ':'')+'질문 '+(S.at+1)+' / '+S.order.length;$('clock').textContent='';
+  var nw=S.order.filter(isWarm).length,pos=isWarm(i)?(S.order.slice(0,S.at+1).filter(isWarm).length+' / '+nw):(S.order.slice(0,S.at+1).filter(function(x){return !isWarm(x)}).length+' / '+(S.order.length-nw));
+  $('count').textContent=(only!==null?'다시 찍기 · ':'')+(isWarm(i)?'몸풀기 ':'질문 ')+pos;$('clock').textContent='';
+  if(!msg&&isWarm(i)&&S.order.indexOf(i)===0)msg='먼저 가벼운 질문으로 시작해요. 두 분 얼굴이 보이면 녹화를 눌러 주세요.';
   $('q').textContent=ask(i);$('hint').textContent=set().q[i][1];
   $('camnote').textContent=msg||(portrait()?'두 분 얼굴이 모두 보이면 녹화를 눌러 주세요.':'폰을 세로로 세워 주세요. 두 분 얼굴이 모두 보이면 녹화를 눌러 주세요.');
   $('leave').hidden=false;
@@ -471,7 +488,7 @@ function results(){
   $('report').textContent=report(ks,ms,by);
 }
 async function save(i,k,btn){
-  var b=btn._blob||await readTake(k.take,k.type),ext=/mp4/.test(k.type)?'mp4':'webm',name='dolabom_'+String(i+1).padStart(2,'0')+'.'+ext,f=new File([b],name,{type:b.type});
+  var b=btn._blob||await readTake(k.take,k.type),ext=/mp4/.test(k.type)?'mp4':'webm',name='dolabom_'+(isWarm(i)?'w'+(i-set().main+1):String(i+1).padStart(2,'0'))+'.'+ext,f=new File([b],name,{type:b.type});
   if(navigator.canShare&&navigator.canShare({files:[f]})&&/iPhone|iPad|Android/i.test(navigator.userAgent)){
     try{await navigator.share({files:[f]});return}
     catch(e){if(e.name==='AbortError')return;if(e.name==='NotAllowedError'&&!btn._blob){btn._blob=b;btn.textContent='한 번 더 눌러 저장';return}}
@@ -481,7 +498,7 @@ async function save(i,k,btn){
 function report(ks,ms,by){
   var l=['[돌아봄 촬영 시험 결과]','편: '+(S.mode==='couple'?'커플':'부모님'),'기기: '+navigator.userAgent,'카메라: '+(S.camera||'기록 없음'),'파일 형식: '+(ks.length?S.clips[ks[0]].type:'기록 없음'),
    '질문: '+ks.length+'/'+S.order.length,'촬영 시간: '+mmss(ms),'용량: '+size(by)+(ms?' (1분에 '+size(by/(ms/60000))+')':''),'끊김: '+S.cuts+'회','저장 보존: '+(S.persisted===undefined?'확인 안 됨':S.persisted?'허용':'거절'),'따로 보관한 끊긴 영상: '+((S.spare||[]).length)+'개','설정: '+W+'x'+H+', '+(VBPS/1e6)+'Mbps, 조각 '+SLICE+'ms'];
-  ks.forEach(function(i){var k=S.clips[i];l.push('  '+(i+1)+'번 '+mmss(k.ms)+' '+size(k.bytes)+' 소리 '+(k.peak<0?'측정 안 됨':k.peak)+(k.cut?' ('+k.cut+')':''))});
+  ks.forEach(function(i){var k=S.clips[i];l.push('  '+label(i)+' '+mmss(k.ms)+' '+size(k.bytes)+' 소리 '+(k.peak<0?'측정 안 됨':k.peak)+(k.cut?' ('+k.cut+')':''))});
   return l.join('\n');
 }
 async function go(){
@@ -506,7 +523,10 @@ $('setup').onsubmit=async function(e){
   if(S&&Object.keys(S.clips).length){err('setupErr','먼저 찍은 영상이 남아 있어요. 위에서 이어 찍거나, 찍은 영상 보기에서 모두 지운 뒤 새로 시작해 주세요.');return}
   var full=document.querySelector('[name=len]:checked').value==='full';
   var qs=SETS[mode];
-  S={mode:mode,who:who,order:full?qs.q.map(function(_,i){return i}):qs.short.slice(),at:0,clips:{},open:null,cuts:0,camera:''};
+  S={mode:mode,who:who,order:[],at:0,clips:{},open:null,cuts:0,camera:''};
+  // 몸풀기 질문을 앞에: 20문항이면 3개, 시험용 3문항이면 1개
+  var main=full?qs.q.slice(0,qs.main).map(function(_,i){return i}):qs.short.slice();
+  S.order=warmIds(full?3:1).concat(main);
   await saveS();toPrep();
 };
 async function toPrep(){
