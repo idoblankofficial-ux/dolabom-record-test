@@ -104,6 +104,8 @@ input[type=text]{width:100%;min-height:56px;padding:10px 14px;border:1.5px solid
 .clip video{width:100%;max-height:60vh;background:#000;border-radius:10px;margin-top:12px}
 .mini{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .mini button{min-height:46px;padding:8px 16px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);font-size:16px;font-weight:500}
+.bar{height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin:0 0 14px}
+.bar i{display:block;height:100%;background:var(--ok);transform:scaleX(0);transform-origin:left;transition:transform .2s ease}
 .sum{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0 22px}
 .sum div{border-top:2px solid var(--ink);padding-top:8px}
 .sum b{display:block;font-size:24px;font-variant-numeric:tabular-nums;line-height:1.3}
@@ -125,8 +127,14 @@ pre{white-space:pre-wrap;font:15px/1.6 ui-monospace,Menlo,monospace;background:v
     <button class="btn main" id="openOut" hidden>다른 브라우저로 열기</button>
   </div>
 
+  <div id="wrongPlace" class="note" hidden>
+    <p><b>이 브라우저에는 찍은 영상이 없어요.</b><br>이미 찍으셨다면 촬영했던 폰과 브라우저로 이 링크를 열어 주세요. 처음이라면 아래에서 바로 시작하시면 돼요.</p>
+    <button class="btn main" id="toChrome" hidden>크롬에서 열기</button>
+    <button class="btn quiet" id="copyLink">링크 복사하기</button>
+  </div>
+
   <div id="resume" class="note" hidden>
-    <p><b>찍다 만 영상이 있어요.</b><br><span id="resumeText"></span></p>
+    <p><b>찍어 둔 영상이 있어요.</b><br><span id="resumeText"></span></p>
     <button class="btn main" id="resumeGo">이어서 찍기</button>
     <button class="btn quiet" id="resumeView">찍은 영상 보기</button>
   </div>
@@ -173,8 +181,8 @@ pre{white-space:pre-wrap;font:15px/1.6 ui-monospace,Menlo,monospace;background:v
     <li><b>방해 금지 모드를 켜 주세요</b><span class="soft">전화가 오면 촬영이 멈출 수 있어요.</span></li>
   </ul>
   <p class="small soft" id="space"></p>
-  <label class="agree"><input type="checkbox" id="agree"><span>촬영되는 분 모두 영상과 목소리를 녹화하는 데 동의했어요.</span></label>
-  <p class="small soft">지금은 시험판이라 영상이 이 폰에만 저장됩니다. 인터넷으로 보내지 않아요.</p>
+  <label class="agree"><input type="checkbox" id="agree"><span id="agreeText">촬영되는 분 모두 영상과 목소리를 녹화하는 데 동의했어요.</span></label>
+  <p class="small soft" id="where">지금은 시험판이라 영상이 이 폰에만 저장됩니다. 인터넷으로 보내지 않아요.</p>
   <p class="err" id="prepErr" role="alert" hidden></p>
   <button class="btn main" id="camOn">카메라 켜기</button>
   <button class="btn quiet" id="prepBack">뒤로</button>
@@ -198,11 +206,16 @@ pre{white-space:pre-wrap;font:15px/1.6 ui-monospace,Menlo,monospace;background:v
 <main id="done" class="page" hidden>
   <p class="pen brand">돌아봄 스튜디오</p>
   <h1 class="pen" id="doneTitle">잘 담았어요</h1>
-  <p class="soft">영상을 눌러 확인해 보세요. 지금은 이 폰에만 저장되어 있어요.</p>
+  <p class="soft">영상을 눌러 확인해 보세요.<span id="onlyHere"> 지금은 이 폰에만 저장되어 있어요.</span></p>
   <div class="sum">
     <div><span class="small soft">답한 질문</span><b id="sN"></b></div>
     <div><span class="small soft">촬영 시간</span><b id="sT"></b></div>
     <div><span class="small soft">용량</span><b id="sB"></b></div>
+  </div>
+  <div id="send" class="note" hidden>
+    <p><b id="sendTitle"></b><br><span id="sendText"></span></p>
+    <div class="bar" id="sendBar" role="progressbar" aria-label="보낸 양" aria-valuemin="0" aria-valuemax="100" hidden><i id="sendFill"></i></div>
+    <button class="btn main" id="sendGo">영상 보내기</button>
   </div>
   <button class="btn main" id="more">이어서 찍기</button>
   <div id="clips"></div>
@@ -213,12 +226,13 @@ pre{white-space:pre-wrap;font:15px/1.6 ui-monospace,Menlo,monospace;background:v
   </details>
   <div id="wipeAsk"><button class="btn quiet" id="wipe">이 폰에서 모두 지우기</button></div>
   <div id="wipeSure" class="note bad" hidden>
-    <p><b>찍은 영상을 모두 지울까요?</b><br>되돌릴 수 없어요.</p>
+    <p><b>찍은 영상을 모두 지울까요?</b><br><span id="wipeWarn"></span>되돌릴 수 없어요.</p>
     <button class="btn main" id="wipeYes">모두 지우기</button>
     <button class="btn quiet" id="wipeNo">그대로 두기</button>
   </div>
 </main>
 
+<script src="upload.js"></script>
 <script>
 (function(){
 'use strict';
@@ -437,9 +451,11 @@ async function finish(c){
         (S.spare=S.spare||[]).push(Object.assign({q:c.q},clip));c.kept=true;
       }else{
         S.clips[c.q]=clip;
-        if(old&&old.take!==c.take)await dropTake(old.take);
       }
+      // 새 영상을 기록에 남긴 다음에 옛 영상을 지운다. 사이에 창이 꺼져도 둘 중 하나는 남는다
       S.open=null;await saveS();
+      if(old&&old.take!==c.take&&!c.kept)await dropTake(old.take).catch(function(){});
+      sendAll();
     }
   }catch(e){c.fail=e}
   if(c.kept){ready((c.cut||'저장 오류가 났어요.')+' 먼저 찍은 영상은 그대로 있어요. 다시 찍거나 다음 질문으로 넘어가세요.');acts([['다음 질문','go',next],['다시 녹화','red',start]]);return}
@@ -486,7 +502,89 @@ function results(){
     d.append(m);box.append(d);
   });
   $('report').textContent=report(ks,ms,by);
+  hideTicket();drawSend();sendAll();
 }
+// 저장소로 보내기. 전용 링크(#u=…)로 연 경우에만 켜진다.
+var U=window.DolabomUpload,ticket=null,sending=null,sendErr='',loaded=0,sendLock=null;
+function isSent(i){var k=S.clips[i];return !!(k&&k.sent===ticket.folder)}
+function clipIds(){return S?S.order.filter(function(i){return S.clips[i]}):[]}
+function unsent(){return clipIds().filter(function(i){return !isSent(i)})}
+function reportMark(){return ticket.folder+':'+clipIds().map(function(i){return S.clips[i].take}).join()}
+function allSent(){return !unsent().length&&S.reportSent===reportMark()}
+function record(){
+  var ks=clipIds(),ms=0,by=0;ks.forEach(function(i){ms+=S.clips[i].ms;by+=S.clips[i].bytes});
+  return {v:1,mode:S.mode,who:S.who,agreedAt:S.agreedAt||null,sendAgreedAt:S.sendAgreedAt,camera:S.camera,text:report(ks,ms,by),
+    clips:ks.map(function(i){var k=S.clips[i];return {slot:i,label:label(i),question:ask(i),ms:k.ms,bytes:k.sentBytes,type:k.type,peak:k.peak,cut:k.cut}})};
+}
+function hideTicket(){if(ticket&&location.hash)history.replaceState(null,'',location.pathname)}
+function drawSend(){
+  if(!ticket||!S)return;
+  var ks=clipIds(),left=unsent(),done=ks.length>0&&allSent(),total=0,sent=loaded;
+  ks.forEach(function(i){total+=S.clips[i].bytes;if(isSent(i))sent+=S.clips[i].bytes});
+  var part=total?Math.min(1,sent/total):0;
+  $('send').hidden=!ks.length;$('onlyHere').hidden=ks.length>left.length;
+  $('sendBar').hidden=done||!(sending||part);$('sendFill').style.transform='scaleX('+part+')';$('sendBar').setAttribute('aria-valuenow',Math.round(part*100));
+  $('sendTitle').textContent=done?'모두 보냈어요':sending?'보내는 중이에요 · '+(ks.length-left.length)+'/'+ks.length:'찍은 영상을 보내 주세요';
+  $('sendText').textContent=done?'이제 이 화면을 닫으셔도 돼요.'+((S.spare||[]).length?' 찍다가 끊긴 영상 '+S.spare.length+'개는 이 폰에만 있어요.':''):sending?'다 보낼 때까지 화면을 켜 두세요. 중간에 끊겨도 보낸 영상은 다시 보내지 않아요.':
+    sendErr||'영상 '+left.length+'개, '+size(total-sent)+'예요. 돌아봄 스튜디오의 비공개 저장소로 보내요. 와이파이에서 보내시는 게 좋아요.';
+  $('sendText').className=sendErr&&!sending&&!done?'warn':'';
+  $('sendGo').hidden=done||!!sending;$('sendGo').textContent=sendErr?'다시 보내기':'영상 보내기';
+}
+function sendAll(){
+  if(!ticket||!S||!S.sendAgreedAt||sending||!clipIds().length||allSent())return;
+  sendErr='';sending=runSend().catch(function(e){
+    sendErr=e.broken?'영상 '+e.broken+'개를 폰에서 읽지 못했어요. 나머지는 보냈어요. 지우지 말고 돌아봄 스튜디오에 알려 주세요.':
+      e.status>=400&&e.status<500?'저장소가 영상을 받지 않았어요. 돌아봄 스튜디오에 알려 주세요. 영상은 이 폰에 그대로 있어요.':e.expired?'보내기 링크의 기간이 지났어요. 새 링크를 받아 주세요. 영상은 이 폰에 그대로 있어요.':'보내다가 끊겼어요. 인터넷을 확인하고 다시 눌러 주세요. 영상은 이 폰에 그대로 있어요.';
+  }).then(function(){sending=null;loaded=0;if(sendLock){sendLock.release().catch(function(){});sendLock=null}drawSend();if(!sendErr&&state==='idle')sendAll()});
+  drawSend();
+}
+async function runSend(){
+  try{if(navigator.wakeLock)sendLock=await navigator.wakeLock.request('screen')}catch(e){}
+  var s=S,left,broken=[]; // broken: 폰에서 읽지 못한 영상. 건너뛰고 나머지를 먼저 보낸다
+  while(S===s&&(left=unsent().filter(function(i){return broken.indexOf(s.clips[i].take)<0})).length){
+    var i=left[0],k=s.clips[i],blob=await readTake(k.take,k.type).catch(function(){return null});
+    if(S!==s)return;
+    if(s.clips[i]!==k)continue; // 읽는 사이 다시 찍은 경우
+    if(!blob||!blob.size){broken.push(k.take);continue}
+    await U.put(ticket,i,blob,function(n){loaded=n;drawSend()});
+    loaded=0;
+    if(S!==s)return;
+    if(s.clips[i]===k){k.sent=ticket.folder;k.sentBytes=blob.size;await saveS()} // 보내는 사이 다시 찍었으면 새 영상을 다시 보낸다
+    drawSend();
+  }
+  if(broken.length){var e=new Error('읽지 못한 영상');e.broken=broken.length;throw e}
+  // 촬영 기록은 촬영 화면을 벗어났을 때 한 번만 보낸다
+  if(S!==s||state!=='idle')return;
+  var mark=reportMark();
+  await U.put(ticket,U.REPORT,new Blob([JSON.stringify(record())],{type:'application/json'}));
+  if(S===s){s.reportSent=mark;await saveS()}
+}
+$('sendGo').onclick=async function(){S.sendAgreedAt=S.sendAgreedAt||Date.now();await saveS();sendAll()};
+window.addEventListener('online',sendAll);
+window.addEventListener('hashchange',function(){if(state==='idle')location.reload()});
+async function takeTicket(){
+  var given=location.hash.indexOf('#u=')===0,t=U&&U.parse(location.hash);
+  if(given&&!t){$('blocked').hidden=false;$('blockedText').textContent='보내기 링크가 잘렸거나 화면을 다 불러오지 못했어요. 링크 전체로 다시 열어 주세요. 찍은 영상은 그대로 있어요.';return}
+  var used=await tx('meta','readonly',function(s){return s.get('used')})||[];
+  if(t&&used.indexOf(t.folder)>=0){$('blocked').hidden=false;$('blockedText').textContent='이미 다 쓴 보내기 링크예요. 새로 찍으려면 새 링크를 받아 주세요.';return}
+  if(!U)return;
+  if(t&&U.expired(t,Date.now())&&!clipIds().length){$('blocked').hidden=false;$('blockedText').textContent='보내기 링크의 기간이 지났어요. 새 링크를 받아 주세요.';return}
+  if(t){await tx('meta','readwrite',function(s){s.put(location.hash,'ticket')})}
+  else t=U.parse(await tx('meta','readonly',function(s){return s.get('ticket')}));
+  if(!t)return;
+  ticket=t;
+  $('where').textContent='찍은 영상은 돌아봄 스튜디오의 비공개 저장소로 바로 보내요. 다른 사람은 볼 수 없어요.';
+  $('agreeText').textContent='촬영되는 분 모두 영상과 목소리를 녹화하고 돌아봄 스튜디오로 보내는 데 동의했어요.';
+  if(clipIds().length){if(given)results()}
+  else if(given){$('wrongPlace').hidden=false;$('toChrome').hidden=!/Android/i.test(navigator.userAgent)}
+}
+async function retire(){
+  var used=await tx('meta','readonly',function(s){return s.get('used')})||[],f=ticket.folder;
+  await tx('meta','readwrite',function(s){s.put(used.concat(f),'used');s.delete('ticket')});
+  location.replace(location.pathname);
+}
+$('toChrome').onclick=openOutside;
+$('copyLink').onclick=async function(){var b=this;try{await navigator.clipboard.writeText(location.href);b.textContent='복사했어요. 주소창에 붙여 넣어 주세요'}catch(e){b.textContent='복사하지 못했어요. 주소창의 주소를 복사해 주세요'}};
 async function save(i,k,btn){
   var b=btn._blob||await readTake(k.take,k.type),ext=/mp4/.test(k.type)?'mp4':'webm',name='dolabom_'+(isWarm(i)?'w'+(i-set().main+1):String(i+1).padStart(2,'0'))+'.'+ext,f=new File([b],name,{type:b.type});
   if(navigator.canShare&&navigator.canShare({files:[f]})&&/iPhone|iPad|Android/i.test(navigator.userAgent)){
@@ -515,6 +613,7 @@ document.querySelectorAll('[name=who]').forEach(function(r){r.onchange=function(
 $('whoEtc').oninput=function(){err('setupErr','')};
 $('setup').onsubmit=async function(e){
   e.preventDefault();
+  await booted;if(!db)return; // 저장된 영상을 다 확인하기 전에 누른 경우
   if(!check())return;
   var mode=document.querySelector('[name=mode]:checked').value,who;
   if(mode==='couple')who=$('coupleName').value.trim()||'두 사람';
@@ -530,6 +629,7 @@ $('setup').onsubmit=async function(e){
   await saveS();toPrep();
 };
 async function toPrep(){
+  hideTicket();
   show('prep');err('prepErr','');$('space').textContent='';
   try{
     if(navigator.storage&&navigator.storage.persist){S.persisted=await navigator.storage.persist();await saveS()}
@@ -537,7 +637,7 @@ async function toPrep(){
     if(left<need){$('space').textContent='저장할 공간이 약 '+size(left)+' 남았어요. 안 쓰는 사진이나 앱을 지우고 찍으면 안전해요.';$('space').className='small warn'}
   }catch(e){}
 }
-$('camOn').onclick=async function(){if(!$('agree').checked){err('prepErr','촬영 동의에 표시해 주세요.');return}err('prepErr','');var b=this;b.disabled=true;b.textContent='카메라 켜는 중…';try{await go()}finally{b.disabled=false;b.textContent='카메라 켜기'}};
+$('camOn').onclick=async function(){if(!$('agree').checked){err('prepErr','촬영 동의에 표시해 주세요.');return}err('prepErr','');var b=this;b.disabled=true;b.textContent='카메라 켜는 중…';S.agreedAt=Date.now();if(ticket)S.sendAgreedAt=S.sendAgreedAt||S.agreedAt;await saveS();try{await go()}finally{b.disabled=false;b.textContent='카메라 켜기'}};
 $('agree').onchange=function(){err('prepErr','')};
 $('prepBack').onclick=function(){show('intro');resumeCard()};
 $('resumeGo').onclick=function(){if(check())toPrep()};
@@ -554,15 +654,17 @@ $('copy').onclick=async function(){
   catch(e){var r=document.createRange();r.selectNodeContents($('report'));var s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='글을 길게 눌러 복사해 주세요'}
   setTimeout(function(){b.textContent='결과 복사하기'},3000);
 };
-$('wipe').onclick=function(){$('wipeSure').hidden=false;$('wipeAsk').hidden=true};
+$('wipe').onclick=function(){var n=ticket?unsent().length:0;$('wipeWarn').textContent=n?'아직 보내지 않은 영상이 '+n+'개 있어요. ':'';$('wipeSure').hidden=false;$('wipeAsk').hidden=true};
 $('wipeNo').onclick=function(){$('wipeSure').hidden=true;$('wipeAsk').hidden=false};
 $('wipeYes').onclick=async function(){
-  await tx('chunks','readwrite',function(s){s.clear()});await tx('meta','readwrite',function(s){s.clear()});
-  S=null;$('wipeNo').onclick();$('agree').checked=false;show('intro');resumeCard();
+  var gone=S;S=null;
+  await tx('chunks','readwrite',function(s){s.clear()});await tx('meta','readwrite',function(s){s.delete('session')});
+  if(ticket&&gone&&gone.sendAgreedAt){await retire();return}
+  $('wipeNo').onclick();$('agree').checked=false;show('intro');resumeCard();
 };
 function openOutside(){
   var ua=navigator.userAgent;
-  if(/Android/i.test(ua))location.href='intent://'+location.host+location.pathname+location.search+'#Intent;scheme=https;package=com.android.chrome;end';
+  if(/Android/i.test(ua))location.href='intent://'+location.host+location.pathname+location.search+location.hash+'#Intent;scheme=https;package=com.android.chrome;end';
   else if(/KAKAOTALK/i.test(ua))location.href='kakaotalk://web/openExternal?url='+encodeURIComponent(location.href);
   else $('blockedText').textContent='오른쪽 아래(또는 위) 메뉴에서 "Safari로 열기"를 눌러 주세요.';
 }
@@ -584,14 +686,21 @@ async function rescue(){
   if(a.length){
     var old=S.clips[o.q],by=a.reduce(function(x,y){return x+y.data.byteLength},0);
     if(!old){S.clips[o.q]={take:o.take,type:o.type,ms:a.length*SLICE,bytes:by,peak:-1,cut:'창이 닫혔어요.'}}
-    else await dropTake(o.take);
+    else if(old.take!==o.take)await dropTake(o.take);
     S.cuts++;
   }
   S.open=null;await saveS();
 }
-(async function(){
+// 두 창이 같은 영상 기록을 서로 덮어쓰지 않게, 한 창만 쓰도록 잠근다. 새로 고칠 때를 위해 3초 기다린다
+function onlyTab(){return new Promise(function(ok){
+  if(!navigator.locks)return ok(true);
+  var stop=new AbortController(),t=setTimeout(function(){stop.abort()},3000);
+  navigator.locks.request('dolabom',{signal:stop.signal},function(){clearTimeout(t);ok(true);return new Promise(function(){})}).catch(function(){ok(false)});
+})}
+var booted=(async function(){
   mime=pickMime();if(!check()&&/KAKAOTALK/i.test(navigator.userAgent))openOutside();
-  try{db=await openDb();S=await tx('meta','readonly',function(s){return s.get('session')})||null;await rescue();resumeCard()}
+  if(!await onlyTab()){$('setup').hidden=true;$('blocked').hidden=false;$('blockedText').textContent='이 화면이 다른 창에 이미 열려 있어요. 다른 창을 모두 닫고 새로 고쳐 주세요. 찍은 영상은 그대로 있어요.';return}
+  try{db=await openDb();S=await tx('meta','readonly',function(s){return s.get('session')})||null;await rescue();resumeCard();await takeTicket()}
   catch(e){$('blocked').hidden=false;$('blockedText').textContent='이 브라우저에서는 영상을 저장할 수 없어요. 비공개 창이라면 일반 창으로 열어 주세요.'}
 })();
 })();
