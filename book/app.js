@@ -164,27 +164,28 @@ function shot(ref, name, clip) {
 }
 function parts(path) {
   const list = getAt(book(), path);
-  return [el('h3', { textContent: '대화' }), ...list.map((p, i) => {
-    const who = el('input', { type: 'text', value: p.who ?? '', maxLength: 20, ariaLabel: '말한 사람' });
+  return [el('h3', { textContent: '글' }), ...list.map((p, i) => {
+    const who = el('input', { type: 'text', value: p.who ?? '', maxLength: 20, ariaLabel: '말한 사람', placeholder: '이름 없음' });
     who.oninput = () => set(`${path}.${i}.who`, who.value, { key: `${path}.${i}.who`, panel: false });
     const text = area({ value: p.text, maxLength: 2000, ariaLabel: `${i + 1}번째 말` }, (v) => set(`${path}.${i}.text`, v, { key: `${path}.${i}.text`, panel: false }));
     return el('div', { className: 'part' }, el('div', { className: 'who' }, who, button('빼기', () => set(path, (l) => removeAt(l, i)), { disabled: list.length < 2 })), text);
-  }), button('말 추가하기', () => set(path, (l) => [...l, { who: l.at(-1).who, text: '' }]), { disabled: list.length >= 20 })];
+  }), button('글 추가하기', () => set(path, (l) => [...l, { who: l.at(-1).who, text: '' }]), { disabled: list.length >= 20 })];
 }
 function layouts(i) {
   const c = book().chapters[i];
   const icon = (key) => el('i', {}, ...ICONS[key].map((r) => { const s = el('span'); const [l, t, w, h] = r === 't' ? [9, 12, 60, 9] : r === 't2' ? [9, 28, 44, 9] : r; if (typeof r === 'string') s.className = 't'; s.style.cssText = `left:${l}%;top:${t}%;width:${w}%;height:${h}%`; return s; }));
   const pick = async (key) => { const seconds = await clipSeconds(c.clip); chosen = null; set(`chapters.${i}`, (old) => changeLayout(old, key, seconds)); };
-  return [el('h3', { textContent: '배치' }), el('div', { className: 'choices' }, ...Object.entries(LAYOUTS).map(([key, l]) => { const b = button('', () => pick(key), { ariaPressed: String(c.layout === key) }); b.append(icon(key), l.name); return b; })),
+  const choices = c.act?.trim() ? el('p', { textContent: '장이 시작하는 쪽은 배치가 정해져 있어요.' }) : el('div', { className: 'choices' }, ...Object.entries(LAYOUTS).map(([key, l]) => { const b = button('', () => pick(key), { ariaPressed: String(c.layout === key) }); b.append(icon(key), l.name); return b; }));
+  return [el('h3', { textContent: '배치' }), choices,
     el('h3', { textContent: '바탕색' }), el('div', { className: 'tints' }, ...Object.entries(TINTS).map(([key, name]) => { const b = button('', () => set(`chapters.${i}.tint`, key), { ariaPressed: String(c.tint === key) }); const dot = el('i'); dot.style.background = TINT_COLORS[key]; b.append(dot, name); return b; }))];
 }
 const PANELS = {
   cover: () => [group('text', ...field('제목 (줄을 바꾸려면 Enter)', 'title', { rows: 2, max: 40 }), ...field('이름', 'names', { max: 40 })), group('pic', el('h3', { textContent: '사진' }), shot('cover', '표지 사진'))],
-  intro: () => [group('text', ...field('여는 글', 'intro', { rows: 3, max: 400 }), el('p', { textContent: '차례는 각 질문의 차례 제목으로 자동으로 채워져요.' }))],
-  warm: () => book().warmups.flatMap((w, i) => [el('h3', { textContent: `몸풀기 ${i + 1}` }), group('text', ...field('질문', `warmups.${i}.question`, { max: 200 })), group('pic', shot(`warmups.${i}.photos.0`, '사진', w.clip)), group('text', ...parts(`warmups.${i}.parts`))]),
+  intro: () => [group('text', ...field('여는 글', 'intro', { rows: 3, max: 400 }), el('p', { textContent: '차례는 각 이야기의 차례 제목으로 자동으로 채워져요.' }))],
+  warm: () => book().warmups.flatMap((w, i) => [el('h3', { textContent: `몸풀기 ${i + 1}` }), group('text', ...field('제목', `warmups.${i}.question`, { max: 200 })), group('pic', shot(`warmups.${i}.photos.0`, '사진', w.clip)), group('text', ...parts(`warmups.${i}.parts`))]),
   chapter: ({ i }) => { const c = book().chapters[i], pull = LAYOUTS[c.layout].pull ? field('한마디', `chapters.${i}.pull`, { rows: 3, max: 200 }) : []; return [group('look', ...layouts(i)),
-    group('pic', el('h3', { textContent: '사진' }), ...c.photos.map((_, k) => shot(`chapters.${i}.photos.${k}`, c.photos.length > 1 ? `사진 ${k + 1}` : '사진', c.clip))),
-    group('text', ...pull, ...field('질문', `chapters.${i}.question`, { rows: 2, max: 200 }), ...field('차례 제목', `chapters.${i}.short`, { max: 60 }), ...parts(`chapters.${i}.parts`))]; },
+    group('pic', el('h3', { textContent: '사진' }), ...(c.act?.trim() ? c.photos.slice(0, 1) : c.photos).map((_, k) => shot(`chapters.${i}.photos.${k}`, c.photos.length > 1 ? `사진 ${k + 1}` : '사진', c.clip))),
+    group('text', ...pull, ...field('장 제목 (쓰면 여기서 새 장이 시작돼요)', `chapters.${i}.act`, { max: 30 }), ...field('이야기 제목', `chapters.${i}.question`, { rows: 2, max: 200 }), ...field('차례 제목', `chapters.${i}.short`, { max: 60 }), ...parts(`chapters.${i}.parts`))]; },
   closing: () => [group('text', ...field('닫는 글', 'closing.text', { rows: 3, max: 400 }), ...field('날짜', 'date', { max: 30 })), group('pic', el('h3', { textContent: '사진' }), ...book().closing.photos.map((_, k) => shot(`closing.photos.${k}`, `사진 ${k + 1}`)))],
   colophon: () => [group('text', ...field('영상 보는 법', 'howto', { rows: 3, max: 400 }), ...field('안내 글', 'colophon', { rows: 3, max: 400 }))],
   back: () => [group('text', ...field('뒤표지 글', 'coverBack', { rows: 3, max: 400 }))],

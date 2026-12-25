@@ -62,6 +62,12 @@ export function fitText(minPt, root = document) {
   return report;
 }
 
+const ORDER = ['첫', '둘', '셋', '넷', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
+/** 장이 시작하는 이야기인지, 몇 번째 장인지. 장 제목(act)이 있는 이야기부터 새 장이다. */
+const actNo = (chapters, i) => (chapters[i].act?.trim() ? chapters.slice(0, i + 1).filter((c) => c.act?.trim()).length : 0);
+const actName = (n) => `${ORDER[n - 1] ?? n}째 장`;
+/** 이름표가 하나도 없으면 이어지는 이야기 글로 짠다. */
+const prose = (parts) => (parts.some((p) => p.who?.trim()) ? '' : ' prose');
 const talk = (parts) => parts.map((p) => `<p>${p.who ? `<b class="who">${esc(p.who)}</b>` : '<b></b>'}<span>${lines(p.text)}</span></p>`).join('');
 const qr = (svg, label) => `<figure class="qr">${svg}<figcaption>${esc(label)}</figcaption></figure>`;
 const page = (cls, body, no) => ({ cls, body: body + (no ? `<span class="no">${no}</span>` : '') });
@@ -74,21 +80,26 @@ const LEFT = {
   words: (c, id) => `<p class="pull big" data-fit="${id} 한마디">${lines(c.pull ?? '')}</p><div class="corner">${photo(c.photos[0], 74, 92)}</div>`,
 };
 
-function chapter(c, i) {
+/** 장이 시작하는 쪽: 큰 장 제목 + 첫 사진 + (있으면) 한마디 */
+const opener = (c, id, n) => `<div class="act"><span>${actName(n)}</span><h2 data-fit="${id} 장 제목">${lines(c.act)}</h2></div><div class="low">${photo(c.photos[0], 122, 122)}</div>
+  ${LAYOUTS[c.layout].pull ? `<p class="pull side" data-fit="${id} 한마디">${lines(c.pull ?? '')}</p>` : ''}`;
+
+function chapter(c, i, all) {
   const no = 6 + i * 2;
   const right = `<div class="flow"><header><span class="num">${i + 1}</span><h2>${lines(c.question)}</h2></header>
-    <div class="text" data-fit="${i + 1}">${talk(c.parts)}</div></div>${qr(c.qr, '이 이야기를 영상으로')}`;
-  return [page(`left tint-${c.tint} ${c.layout}`, LEFT[c.layout](c, i + 1), no), page('right story', right, no + 1)];
+    <div class="text${prose(c.parts)}" data-fit="${i + 1}">${talk(c.parts)}</div></div>${qr(c.qr, '이 이야기를 영상으로')}`;
+  const n = actNo(all, i);
+  return [page(`left tint-${c.tint} ${n ? 'opener' : c.layout}`, n ? opener(c, i + 1, n) : LEFT[c.layout](c, i + 1), no), page('right story', right, no + 1)];
 }
 
 function front(b) {
-  const contents = b.chapters.map((c, i) => `<li><span>${esc(c.short)}</span><i>${6 + i * 2}</i></li>`).join('');
+  const contents = b.chapters.map((c, i, all) => `${actNo(all, i) ? `<li class="part"><b>${lines(c.act)}</b></li>` : ''}<li><span>${esc(c.short)}</span><i>${6 + i * 2}</i></li>`).join('');
   const warm = b.warmups.map((w, i) => `<section class="warm"><div class="warm-pic">${photo(w.photos[0], 52, 60)}</div>
-    <div><h3>${lines(w.question)}</h3><div class="text small" data-fit="몸풀기 ${i + 1}">${talk(w.parts)}</div></div>${qr(w.qr, '영상으로')}</section>`);
+    <div><h3>${lines(w.question)}</h3><div class="text small${prose(w.parts)}" data-fit="몸풀기 ${i + 1}">${talk(w.parts)}</div></div>${qr(w.qr, '영상으로')}</section>`);
   return [
     page('right half', `<div class="half-title"><h1>${lines(b.title)}</h1><p>${esc(b.names)}</p></div>`),
     page('left tint-ink intro', `<p class="pull">${lines(b.intro)}</p>`),
-    page('right contents', `<h2>차례</h2><ol>${contents}</ol>`, 3),
+    page('right contents', `<h2>차례</h2><ol${b.chapters.some((c) => c.act?.trim()) ? ' class="acts"' : ''}>${contents}</ol>`, 3),
     page('left opening', `<h2>우리 이야기를<br>시작하며</h2>${warm[0]}`, 4),
     page('right opening rest', warm.slice(1).join(''), 5),
   ];
@@ -136,6 +147,10 @@ body{font-family:Maru,serif;color:var(--ink);-webkit-print-color-adjust:exact;pr
 .story h2{font-size:25pt;line-height:1.42;font-weight:600}
 .text{font-size:14pt;line-height:1.85}.text p+p{margin-top:4.4mm}
 .text p{display:grid;grid-template-columns:3.1em 1fr;align-items:baseline}.who{font-weight:600;font-size:.82em;color:var(--leaf)}
+.text.prose{font-size:14.5pt;line-height:2}.text.prose p{display:block;text-indent:1em}.text.prose p b{display:none}.text.prose p+p{margin-top:0}
+.text.small.prose{font-size:12.5pt;line-height:1.8}.text.small.prose p+p{margin-top:0}
+.act{position:absolute;left:22mm;right:22mm;top:24mm}.act span{font:600 15pt Maru;opacity:.75}.act h2{font-size:58pt;line-height:1.3;font-weight:600;margin-top:4mm;max-height:58mm}
+.pull.side{position:absolute;left:22mm;bottom:22mm;width:68mm;max-height:118mm;font-size:18pt;line-height:1.65;display:flex;flex-direction:column;justify-content:flex-end}
 .qr{text-align:center}.qr svg{display:block;width:24mm;height:24mm}.qr figcaption{font:9pt Square,sans-serif;margin-top:1.5mm;white-space:nowrap}
 .story .qr{position:absolute;left:26mm;bottom:15mm}
 .half-title{position:absolute;left:28mm;bottom:40mm}.half h1{font-size:42pt;line-height:1.4;font-weight:600}.half p{margin-top:7mm;font-size:15pt}
@@ -143,6 +158,7 @@ body{font-family:Maru,serif;color:var(--ink);-webkit-print-color-adjust:exact;pr
 .contents h2{position:absolute;left:28mm;top:26mm;font-size:25pt;font-weight:600}
 .contents ol{position:absolute;left:28mm;right:24mm;top:50mm;list-style:none;columns:1}
 .contents li{display:flex;justify-content:space-between;font-size:13pt;line-height:1;padding:1.95mm 0}.contents i{font:11pt Square,sans-serif}
+.contents ol.acts{top:43mm}.acts li{padding:1.15mm 0}.acts li.part{padding:4.2mm 0 1.4mm;font-size:15pt;color:var(--clay)}.acts li.part:first-child{padding-top:0}.acts li:not(.part){padding-left:6mm}
 .opening>.in>h2{position:absolute;left:22mm;top:26mm;font-size:36pt;line-height:1.4;font-weight:600}
 .warm{position:absolute;left:22mm;right:20mm;height:80mm;display:grid;grid-template-columns:52mm 1fr 24mm;gap:8mm;align-items:start}
 .left .warm{bottom:36mm}.right .warm{left:26mm}.right .warm:nth-of-type(1){top:34mm}.right .warm:nth-of-type(2){bottom:36mm}
