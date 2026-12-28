@@ -1,6 +1,6 @@
 // 책 고치기 화면. 어디에 저장하는지는 모른다: local.js(이 컴퓨터) 또는 web.js(폰)가 backend를 넘겨준다.
-import { LAYOUTS, MIN_DPI, MIN_FONT_PT, TINTS, TRIM, css, fitText, ready, spreadHtml } from './layout.mjs';
-import { changeLayout, getAt, placePhoto, pushHistory, redo, removeAt, setAt, startHistory, undo } from './edit.mjs';
+import { LAYOUTS, MIN_FONT_PT, TINTS, TRIM, css, fitText, ready, spreadHtml } from './layout.mjs';
+import { changeLayout, getAt, moveStory, placePhoto, pushHistory, redo, removeAt, setAt, startHistory, undo } from './edit.mjs';
 
 const $ = (id) => document.getElementById(id);
 const TYPING_GAP = 1500, MAX_SIDE = 3600, RETRY_MS = 5000, PX_PER_MM = 96 / 25.4, SHEET_PX = TRIM.w * 2 * PX_PER_MM;
@@ -8,7 +8,7 @@ const phone = matchMedia('(max-width:760px)');
 const TABS = { pic: '사진', text: '글', look: '배치' };
 const TINT_COLORS = { white: '#fff', sage: '#dfe6d8', butter: '#f3e3ae', ink: '#24302f' };
 // 배치 그림: [왼쪽, 위, 너비, 높이] (%)
-const ICONS = { tall: [[27, 10, 46, 80]], wide: [[9, 23, 82, 55]], close: [[40, 40, 51, 51], 't'], pair: [[25, 11, 50, 37], [25, 51, 50, 37]], words: [[61, 54, 30, 37], 't', 't2'] };
+const ICONS = { tall: [[0, 0, 100, 100]], wide: [[0, 17, 100, 66]], close: [[0, 0, 68, 100], [74, 70, 20, 7], [74, 81, 14, 7]], pair: [[0, 0, 68, 49], [0, 51, 68, 49]], words: [[0, 41, 68, 59], 't', 't2'] };
 let backend, hist, qr, rev, sheet = 0, half = 1, tab = 'pic', chosen = null, saveTimer, saving = false, dirty = false, blocked = false, lastEdit = { key: '', at: 0 };
 
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -57,15 +57,15 @@ const set = (path, value, options) => change(setAt(book(), path, value), options
 // ── 미리보기 ──
 const frameDoc = () => $('view').contentDocument;
 function sheets() {
-  const b = book(), nums = b.chapters.map((c, i) => ({ n: i + 1, name: c.short, kind: 'chapter', i, at: i + 4 }));
-  return [{ n: '', name: '앞표지', kind: 'cover', at: 0 }, { n: '', name: '속표지', kind: 'cover', at: 1 }, { n: '', name: '여는 글, 차례', kind: 'intro', at: 2 }, { n: '', name: '몸풀기 질문', kind: 'warm', at: 3 },
-    ...nums, { n: '', name: '닫는 글', kind: 'closing', at: 24 }, { n: '', name: '마지막 안내', kind: 'colophon', at: 25 }, { n: '', name: '뒤표지', kind: 'back', at: 26 }];
+  const b = book(), plain = (name, kind) => ({ n: '', name, kind });
+  return [plain('앞표지', 'cover'), plain('속표지', 'cover'), plain('여는 글, 차례', 'intro'), ...(b.warmups.length ? [plain('몸풀기 질문', 'warm')] : []),
+    ...b.chapters.map((c, i) => ({ n: i + 1, name: c.short, kind: 'chapter', i })), plain('닫는 글', 'closing'), plain('마지막 안내', 'colophon'), plain('뒤표지', 'back')].map((s, at) => ({ ...s, at }));
 }
 function draw() {
   const doc = frameDoc();
   doc.body.innerHTML = spreadHtml(ready(book(), { srcOf: backend.photoSrc, qrOf: (clip) => qr[clip] }))[sheet];
   const texts = fitText(MIN_FONT_PT, doc);
-  const blurry = [...doc.querySelectorAll('.photo')].filter((p) => Number(p.dataset.dpi) < MIN_DPI);
+  const blurry = [...doc.querySelectorAll('.photo.rough')];
   blurry.forEach((p) => p.classList.add('blurry'));
   if (chosen) doc.querySelector(`[data-ref="${chosen}"]`)?.classList.add('chosen');
   const over = texts.some((t) => t.over);
@@ -74,7 +74,7 @@ function draw() {
   $('undo').disabled = !hist.past.length; $('redo').disabled = !hist.future.length;
   drawPages();
 }
-const halvesOf = (i) => (i <= 1 ? [1] : i >= 25 ? [0] : [0, 1]); // 앞뒤 표지처럼 한쪽만 있는 장
+const halvesOf = (i) => (i <= 1 ? [1] : i >= sheets().length - 2 ? [0] : [0, 1]); // 앞뒤 표지처럼 한쪽만 있는 장
 function drawPages() {
   const list = sheets();
   if ($('pages').children.length !== list.length) $('pages').replaceChildren(...list.map((s) => { const b = button('', () => go(s.at)); b.append(el('b'), el('span')); return b; }));
@@ -86,7 +86,7 @@ function drawPages() {
 }
 function go(at, side = halvesOf(at)[0]) { sheet = at; chosen = null; if (isChapter()) tab = side ? 'text' : 'pic'; draw(); drawPanel(); $('panel').scrollTop = 0; showHalf(side); }
 // ── 폰: 한 번에 한 쪽씩 보고, 책장을 넘기듯 옮긴다 ──
-const isChapter = () => sheet >= 4 && sheet < 24;
+const isChapter = () => sheets()[sheet].kind === 'chapter';
 function showHalf(side) { half = side; const s = $('stage'); s.scrollLeft = side * s.clientWidth; }
 function turn(by) {
   const next = half + by;
@@ -179,11 +179,20 @@ function layouts(i) {
   return [el('h3', { textContent: '배치' }), choices,
     el('h3', { textContent: '바탕색' }), el('div', { className: 'tints' }, ...Object.entries(TINTS).map(([key, name]) => { const b = button('', () => set(`chapters.${i}.tint`, key), { ariaPressed: String(c.tint === key) }); const dot = el('i'); dot.style.background = TINT_COLORS[key]; b.append(dot, name); return b; }))];
 }
+/** 이야기 순서 바꾸기. 옮긴 이야기를 따라간다. */
+function order(i) {
+  const list = book().chapters, start = list.findLastIndex((c, k) => k <= i && c.act?.trim());
+  const move = (by, name) => {
+    const r = moveStory(list, i, by);
+    return button(name, () => { sheet += r.at - i; chosen = null; set('chapters', r.chapters); showHalf(half); }, { disabled: !r });
+  };
+  return [el('h3', { textContent: '이야기 순서' }), el('p', { textContent: `${start < 0 ? '' : `‘${list[start].act.trim()}’ 장, `}책에서 ${i + 1}번째 이야기예요.` }), el('div', { className: 'row' }, move(-1, '앞으로 옮기기'), move(1, '뒤로 옮기기'))];
+}
 const PANELS = {
   cover: () => [group('text', ...field('제목 (줄을 바꾸려면 Enter)', 'title', { rows: 2, max: 40 }), ...field('이름', 'names', { max: 40 })), group('pic', el('h3', { textContent: '사진' }), shot('cover', '표지 사진'))],
   intro: () => [group('text', ...field('여는 글', 'intro', { rows: 3, max: 400 }), el('p', { textContent: '차례는 각 이야기의 차례 제목으로 자동으로 채워져요.' }))],
   warm: () => book().warmups.flatMap((w, i) => [el('h3', { textContent: `몸풀기 ${i + 1}` }), group('text', ...field('제목', `warmups.${i}.question`, { max: 200 })), group('pic', shot(`warmups.${i}.photos.0`, '사진', w.clip)), group('text', ...parts(`warmups.${i}.parts`))]),
-  chapter: ({ i }) => { const c = book().chapters[i], pull = LAYOUTS[c.layout].pull ? field('한마디', `chapters.${i}.pull`, { rows: 3, max: 200 }) : []; return [group('look', ...layouts(i)),
+  chapter: ({ i }) => { const c = book().chapters[i], pull = LAYOUTS[c.layout].pull ? field('한마디', `chapters.${i}.pull`, { rows: 3, max: 200 }) : []; return [group('look', ...layouts(i), ...order(i)),
     group('pic', el('h3', { textContent: '사진' }), ...(c.act?.trim() ? c.photos.slice(0, 1) : c.photos).map((_, k) => shot(`chapters.${i}.photos.${k}`, c.photos.length > 1 ? `사진 ${k + 1}` : '사진', c.clip))),
     group('text', ...pull, ...field('장 제목 (쓰면 여기서 새 장이 시작돼요)', `chapters.${i}.act`, { max: 30 }), ...field('이야기 제목', `chapters.${i}.question`, { rows: 2, max: 200 }), ...field('차례 제목', `chapters.${i}.short`, { max: 60 }), ...parts(`chapters.${i}.parts`))]; },
   closing: () => [group('text', ...field('닫는 글', 'closing.text', { rows: 3, max: 400 }), ...field('날짜', 'date', { max: 30 })), group('pic', el('h3', { textContent: '사진' }), ...book().closing.photos.map((_, k) => shot(`closing.photos.${k}`, `사진 ${k + 1}`)))],

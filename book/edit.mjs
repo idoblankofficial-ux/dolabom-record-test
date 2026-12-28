@@ -31,6 +31,27 @@ export function placePhoto(chapter, index, photo) {
   return { ...chapter, photos, layout };
 }
 
+const actOf = (c) => c.act?.trim() ?? '';
+/**
+ * 이야기를 한 칸 앞(-1)이나 뒤(1)로 옮긴다. 장 제목은 이야기가 아니라 자리에 붙어 있다.
+ * 장의 경계에서는 먼저 옆 장으로 넘어간다. 옮길 곳이 없으면 null.
+ */
+export function moveStory(chapters, i, by) {
+  const titled = chapters.map(actOf), bare = chapters.map(({ act: _, ...c }) => c);
+  const build = (list, acts) => list.map((c, k) => (acts[k] ? { ...c, act: acts[k] } : c));
+  const crossing = by < 0 ? i : i + 1; // 이 자리에서 장이 시작하면 경계를 넘는 것
+  if (crossing > 0 && crossing < chapters.length && titled[crossing]) {
+    const shifted = crossing - by; // 앞 장으로 들어가면 경계가 한 칸 뒤로, 뒷장으로 들어가면 한 칸 앞으로
+    const start = by < 0 ? i : titled.findLastIndex((t, k) => t && k <= i);
+    // 이야기가 하나뿐인 장은 비울 수 없으니 자리만 맞바꾼다.
+    const alone = by < 0 ? shifted >= chapters.length || Boolean(titled[shifted]) : start === i;
+    if (!alone) return { chapters: build(bare, titled.map((t, k) => (k === shifted ? titled[crossing] : k === crossing ? '' : t))), at: i };
+  }
+  const to = i + by;
+  if (to < 0 || to >= chapters.length) return null;
+  return { chapters: build(bare.map((c, k) => (k === i ? bare[to] : k === to ? bare[i] : c)), titled), at: to };
+}
+
 /** 되돌리기 기록 */
 export const startHistory = (now) => ({ past: [], now, future: [] });
 export const pushHistory = (h, next, limit = 200) => ({ past: [...h.past, h.now].slice(-limit), now: next, future: [] });

@@ -1,11 +1,22 @@
-// 책 내용 → 48쪽 HTML. 고객이 바꿀 수 없는 디자인 틀이 여기 있다.
+// 책 내용 → 책 쪽 HTML(이야기 20개면 48쪽). 고객이 바꿀 수 없는 디자인 틀이 여기 있다.
 // PDF를 만들 때(node)와 편집 화면(브라우저)이 똑같이 쓰므로 어느 한쪽에만 있는 기능은 넣지 않는다.
 export const TRIM = { w: 243, h: 248 }; // 스퀘어북 하드커버 (mm)
 export const BLEED = 3;
-export const PAGES = 48;
-export const CHAPTERS = 20;
+/** 건너뛴 질문이 있으면 이야기가 줄고 책도 그만큼 얇아진다(이야기 하나에 두 쪽). 가장 두꺼운 책이 48쪽. */
+export const MAX_CHAPTERS = 20;
+export const MAX_WARMUPS = 3;
+const FRONT_PAGES = 3, OPENING_PAGES = 2, BACK_PAGES = 3, PAGES_PER_CHAPTER = 2;
+const MIN_PAGES = 24; // 스퀘어북 하드커버가 받는 가장 적은 쪽수
+export const MIN_CHAPTERS = (MIN_PAGES - FRONT_PAGES - BACK_PAGES) / PAGES_PER_CHAPTER;
+const openingPages = (b) => (b.warmups.length ? OPENING_PAGES : 0);
+export const pageCount = (b) => FRONT_PAGES + openingPages(b) + b.chapters.length * PAGES_PER_CHAPTER + BACK_PAGES;
+/** 이야기 i의 왼쪽(사진) 쪽 번호. 사진이 쪽 끝까지 차서 번호는 오른쪽 글 쪽에만 찍고, 차례도 그 번호를 쓴다. */
+const chapterPage = (b, i) => FRONT_PAGES + openingPages(b) + 1 + i * PAGES_PER_CHAPTER;
 const MM_PER_INCH = 25.4;
-export const MIN_DPI = 149; // 폰 영상 720픽셀을 122mm에 놓으면 149.9dpi
+export const MIN_DPI = 149; // 고객 사진이 이보다 거칠면 흐려진다
+export const SCENE_DPI = 105; // 영상 장면은 가로 720픽셀뿐이라 조금 부드러워지는 것까지 받아들인다
+/** 사진은 재단선 밖까지 채운다. 한 쪽 전체, 또는 영상 장면이 견디는 너비(720픽셀이면 108dpi) */
+const FULL = { w: TRIM.w + BLEED * 2, h: TRIM.h + BLEED * 2 }, SCENE_W = 169;
 export const MIN_FONT_PT = 11;
 export const VIDEO_PX = { w: 720, h: 1280 };
 /** 배치마다 필요한 사진 수와 한마디(큰 글) 여부 */
@@ -33,8 +44,14 @@ export function fitPhoto({ pw, ph, x = 50, y = 45, zoom = 1 }, w, h) {
 
 function photo(p, w, h) {
   const f = fitPhoto(p, w, h), mm = (n) => `${n.toFixed(3)}mm`;
-  return `<div class="photo" data-ref="${esc(p.ref ?? '')}" data-dpi="${Math.floor(f.dpi)}" style="width:${w}mm;height:${h}mm"><img src="${esc(p.src)}" alt="" draggable="false" style="width:${mm(f.iw)};height:${mm(f.ih)};left:${mm(f.left)};top:${mm(f.top)}"></div>`;
+  return `<div class="photo${f.dpi < (p.file ? MIN_DPI : SCENE_DPI) ? ' rough' : ''}" data-ref="${esc(p.ref ?? '')}" data-dpi="${Math.floor(f.dpi)}" style="width:${w}mm;height:${h}mm"><img src="${esc(p.src)}" alt="" draggable="false" style="width:${mm(f.iw)};height:${mm(f.ih)};left:${mm(f.left)};top:${mm(f.top)}"></div>`;
 }
+
+const LEAST_SHOWN = 0.6;
+/** 쪽 끝까지 놓을 사진의 너비. 꽉 채워도 선명하고 크게 잘리지 않는 사진만 다 채운다. 확대해도 칸이 흔들리지 않게 확대는 빼고 잰다. */
+const fills = (p, h) => { const f = fitPhoto({ ...p, zoom: 1 }, FULL.w, h); return f.dpi >= MIN_DPI && (FULL.w * h) / (f.iw * f.ih) >= LEAST_SHOWN; };
+export const widthFor = (photos, h) => (photos.every((p) => fills(p, h)) ? FULL.w : SCENE_W);
+const edge = (side, body) => `<div class="edge ${side}">${body}</div>`;
 
 /** 저장된 내용에 그림 주소, 크기, QR을 붙여 그릴 수 있는 책으로 만든다. */
 export function ready(book, { srcOf, qrOf }) {
@@ -72,56 +89,63 @@ const talk = (parts) => parts.map((p) => `<p>${p.who ? `<b class="who">${esc(p.w
 const qr = (svg, label) => `<figure class="qr">${svg}<figcaption>${esc(label)}</figcaption></figure>`;
 const page = (cls, body, no) => ({ cls, body: body + (no ? `<span class="no">${no}</span>` : '') });
 
+const PAIR_GAP = 4, WORDS_H = 148, OPENER_H = 153, COVER_H = 146;
+const sidePull = (c, id) => `<p class="pull side" data-fit="${id} 한마디">${lines(c.pull ?? '')}</p>`;
 const LEFT = {
-  tall: (c) => `<div class="mid">${photo(c.photos[0], 112, 199)}</div>`,
-  wide: (c) => `<div class="mid">${photo(c.photos[0], 200, 134)}</div>`,
-  close: (c, id) => `<div class="low">${photo(c.photos[0], 122, 122)}</div><p class="pull top" data-fit="${id} 한마디">${lines(c.pull ?? '')}</p>`,
-  pair: (c) => `<div class="mid stack">${c.photos.map((p) => photo(p, 122, 92)).join('')}</div>`,
-  words: (c, id) => `<p class="pull big" data-fit="${id} 한마디">${lines(c.pull ?? '')}</p><div class="corner">${photo(c.photos[0], 74, 92)}</div>`,
+  tall: ({ photos: [p] }) => edge('top', photo(p, widthFor([p], FULL.h), FULL.h)),
+  wide: ({ photos: [p] }) => { const w = widthFor([p], (FULL.w * 2) / 3); return edge('middle', photo(p, w, (w * 2) / 3)); },
+  close: (c, id) => edge('top', photo(c.photos[0], SCENE_W, FULL.h)) + sidePull(c, id),
+  pair: ({ photos }) => { const h = (FULL.h - PAIR_GAP) / 2, w = widthFor(photos, h); return edge('top stack', photos.map((p) => photo(p, w, h)).join('')); },
+  words: (c, id) => `<p class="pull big" data-fit="${id} 한마디">${lines(c.pull ?? '')}</p>${edge('bottom', photo(c.photos[0], widthFor(c.photos, WORDS_H), WORDS_H))}`,
 };
 
 /** 장이 시작하는 쪽: 큰 장 제목 + 첫 사진 + (있으면) 한마디 */
-const opener = (c, id, n) => `<div class="act"><span>${actName(n)}</span><h2 data-fit="${id} 장 제목">${lines(c.act)}</h2></div><div class="low">${photo(c.photos[0], 122, 122)}</div>
-  ${LAYOUTS[c.layout].pull ? `<p class="pull side" data-fit="${id} 한마디">${lines(c.pull ?? '')}</p>` : ''}`;
+const opener = (c, id, n) => { const pull = LAYOUTS[c.layout].pull; return `<div class="act"><span>${actName(n)}</span><h2 data-fit="${id} 장 제목">${lines(c.act)}</h2></div>
+  ${edge('bottom', photo(c.photos[0], pull ? SCENE_W : widthFor([c.photos[0]], OPENER_H), OPENER_H))}${pull ? sidePull(c, id) : ''}`; };
 
-function chapter(c, i, all) {
-  const no = 6 + i * 2;
+function chapter(b, c, i) {
+  const all = b.chapters, no = chapterPage(b, i);
   const right = `<div class="flow"><header><span class="num">${i + 1}</span><h2>${lines(c.question)}</h2></header>
     <div class="text${prose(c.parts)}" data-fit="${i + 1}">${talk(c.parts)}</div></div>${qr(c.qr, '이 이야기를 영상으로')}`;
   const n = actNo(all, i);
-  return [page(`left tint-${c.tint} ${n ? 'opener' : c.layout}`, n ? opener(c, i + 1, n) : LEFT[c.layout](c, i + 1), no), page('right story', right, no + 1)];
+  return [page(`left tint-${c.tint} ${n ? 'opener' : c.layout}`, n ? opener(c, i + 1, n) : LEFT[c.layout](c, i + 1)), page('right story', right, no + 1)];
+}
+
+/** 몸풀기 쪽. 답이 하나뿐이면 제목 옆 오른쪽 쪽에 두어 빈 쪽이 생기지 않게 한다. */
+function opening(warm) {
+  const left = warm.length > 1 ? warm.slice(0, 1) : [];
+  return [page('left opening', `<h2>우리 이야기를<br>시작하며</h2>${left.join('')}`, 4), page('right opening rest', warm.slice(left.length).join(''), 5)];
 }
 
 function front(b) {
-  const contents = b.chapters.map((c, i, all) => `${actNo(all, i) ? `<li class="part"><b>${lines(c.act)}</b></li>` : ''}<li><span>${esc(c.short)}</span><i>${6 + i * 2}</i></li>`).join('');
+  const contents = b.chapters.map((c, i, all) => `${actNo(all, i) ? `<li class="part"><b>${lines(c.act)}</b></li>` : ''}<li><span>${esc(c.short)}</span><i>${chapterPage(b, i) + 1}</i></li>`).join('');
   const warm = b.warmups.map((w, i) => `<section class="warm"><div class="warm-pic">${photo(w.photos[0], 52, 60)}</div>
     <div><h3>${lines(w.question)}</h3><div class="text small${prose(w.parts)}" data-fit="몸풀기 ${i + 1}">${talk(w.parts)}</div></div>${qr(w.qr, '영상으로')}</section>`);
   return [
     page('right half', `<div class="half-title"><h1>${lines(b.title)}</h1><p>${esc(b.names)}</p></div>`),
     page('left tint-ink intro', `<p class="pull">${lines(b.intro)}</p>`),
     page('right contents', `<h2>차례</h2><ol${b.chapters.some((c) => c.act?.trim()) ? ' class="acts"' : ''}>${contents}</ol>`, 3),
-    page('left opening', `<h2>우리 이야기를<br>시작하며</h2>${warm[0]}`, 4),
-    page('right opening rest', warm.slice(1).join(''), 5),
+    ...(warm.length ? opening(warm) : []),
   ];
 }
 
 function back(b) {
+  const last = pageCount(b);
   const strip = b.closing.photos.map((p) => photo(p, 60, 72)).join('');
   return [
-    page('left tint-ink closing', `<div class="grid">${strip}</div>`, 46),
-    page('right last', `<p class="pull">${lines(b.closing.text)}</p><p class="date">${esc(b.date)}</p>`, 47),
+    page('left tint-ink closing', `<div class="grid">${strip}</div>`, last - 2),
+    page('right last', `<p class="pull">${lines(b.closing.text)}</p><p class="date">${esc(b.date)}</p>`, last - 1),
     page('left colophon', `<div><h3>책 속 네모 무늬로 영상 보기</h3><p>${lines(b.howto)}</p><p class="legal">${lines(b.colophon)}</p></div>`),
   ];
 }
 
 export function buildPages(b) {
-  if (b.chapters.length !== CHAPTERS) throw new Error(`본 질문이 ${CHAPTERS}개여야 해요 (지금 ${b.chapters.length}개)`);
-  const pages = [...front(b), ...b.chapters.flatMap(chapter), ...back(b)];
-  if (pages.length !== PAGES) throw new Error(`${PAGES}쪽이어야 해요 (지금 ${pages.length}쪽)`);
+  const pages = [...front(b), ...b.chapters.flatMap((c, i) => chapter(b, c, i)), ...back(b)];
+  if (pages.length !== pageCount(b)) throw new Error(`${pageCount(b)}쪽이어야 해요 (지금 ${pages.length}쪽)`);
   return pages;
 }
 
-const coverFront = (b) => page('cover', `<div class="cover-pic">${photo(b.cover, 122, 122)}</div><h1 data-fit="표지 제목">${lines(b.title)}</h1><p class="names">${esc(b.names)}</p>`);
+const coverFront = (b) => page('cover', `${edge('top right', photo(b.cover, widthFor([b.cover], COVER_H), COVER_H))}<h1 data-fit="표지 제목">${lines(b.title)}</h1><p class="names">${esc(b.names)}</p>`);
 const coverBack = (b) => page('cover cover-back', `<p class="pull">${lines(b.coverBack)}</p><p class="brand">돌아봄 스튜디오</p>`);
 
 /** fontBase: 글꼴 파일이 있는 폴더 주소 */
@@ -136,12 +160,9 @@ body{font-family:Maru,serif;color:var(--ink);-webkit-print-color-adjust:exact;pr
 .photo{position:relative;overflow:hidden}.photo img{position:absolute;display:block;max-width:none}
 .no{position:absolute;bottom:10mm;font:9.5pt Square,sans-serif;opacity:.65}.left .no{left:14mm}.right .no{right:14mm}
 .tint-sage{background:var(--sage)}.tint-butter{background:var(--butter)}.tint-ink{background:var(--night);color:#f4f1e6}.tint-white{background:#fff}
-.mid{position:absolute;inset:0;display:grid;place-content:center}.stack{gap:5mm}
-.low{position:absolute;right:22mm;bottom:22mm}
+.edge{position:absolute;left:-${BLEED}mm}.edge.top{top:-${BLEED}mm}.edge.bottom{bottom:-${BLEED}mm}.edge.middle{top:50%;transform:translateY(-50%)}.edge.right{left:auto;right:-${BLEED}mm}.stack{display:grid;gap:${PAIR_GAP}mm}
 .pull{font-weight:600;font-size:27pt;line-height:1.55;letter-spacing:-.01em}
-.pull.top{max-height:74mm;position:absolute;left:22mm;top:24mm;right:22mm}
-.pull.big{max-height:106mm;position:absolute;left:22mm;right:20mm;top:26mm;font-size:38pt;line-height:1.42}
-.corner{position:absolute;right:22mm;bottom:22mm}
+.pull.big{max-height:70mm;position:absolute;left:22mm;right:20mm;top:26mm;font-size:38pt;line-height:1.42}
 .flow{position:absolute;left:28mm;right:20mm;top:22mm;bottom:50mm;display:grid;grid-template-rows:auto minmax(0,1fr);gap:12mm}
 .num{display:block;font:600 17pt Maru;color:var(--clay);margin-bottom:4mm}
 .story h2{font-size:25pt;line-height:1.42;font-weight:600}
@@ -150,7 +171,7 @@ body{font-family:Maru,serif;color:var(--ink);-webkit-print-color-adjust:exact;pr
 .text.prose{font-size:14.5pt;line-height:2}.text.prose p{display:block;text-indent:1em}.text.prose p b{display:none}.text.prose p+p{margin-top:0}
 .text.small.prose{font-size:12.5pt;line-height:1.8}.text.small.prose p+p{margin-top:0}
 .act{position:absolute;left:22mm;right:22mm;top:24mm}.act span{font:600 15pt Maru;opacity:.75}.act h2{font-size:58pt;line-height:1.3;font-weight:600;margin-top:4mm;max-height:58mm}
-.pull.side{position:absolute;left:22mm;bottom:22mm;width:68mm;max-height:118mm;font-size:18pt;line-height:1.65;display:flex;flex-direction:column;justify-content:flex-end}
+.pull.side{position:absolute;left:${SCENE_W - BLEED + 9}mm;right:14mm;bottom:22mm;max-height:124mm;font-size:18pt;line-height:1.65;display:flex;flex-direction:column;justify-content:flex-end;text-wrap:balance}
 .qr{text-align:center}.qr svg{display:block;width:24mm;height:24mm}.qr figcaption{font:9pt Square,sans-serif;margin-top:1.5mm;white-space:nowrap}
 .story .qr{position:absolute;left:26mm;bottom:15mm}
 .half-title{position:absolute;left:28mm;bottom:40mm}.half h1{font-size:42pt;line-height:1.4;font-weight:600}.half p{margin-top:7mm;font-size:15pt}
@@ -166,7 +187,7 @@ body{font-family:Maru,serif;color:var(--ink);-webkit-print-color-adjust:exact;pr
 .grid{position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,60mm);gap:5mm;place-content:center}
 .last .pull{position:absolute;left:28mm;right:28mm;top:80mm}.date{position:absolute;left:28mm;bottom:40mm;font-size:14pt}
 .colophon .in>div{position:absolute;left:22mm;right:40mm;bottom:28mm;font-size:12pt;line-height:1.8}.colophon h3{font-size:16pt;margin-bottom:3mm}.legal{margin-top:9mm;opacity:.7}
-.cover{background:var(--butter)}.cover-pic{position:absolute;right:0;top:0}.cover-pic .photo{margin:24mm 24mm 0 0}
+.cover{background:var(--butter)}
 .cover h1{max-height:57mm;position:absolute;left:24mm;bottom:40mm;font-size:52pt;line-height:1.3;font-weight:600}.names{position:absolute;left:24mm;bottom:24mm;font-size:17pt}
 .cover-back .pull{position:absolute;left:24mm;top:26mm;right:24mm;font-size:27pt}.brand{position:absolute;left:24mm;bottom:22mm;font-size:13pt}
 `;
