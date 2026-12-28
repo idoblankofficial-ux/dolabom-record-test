@@ -85,7 +85,13 @@ const actNo = (chapters, i) => (chapters[i].act?.trim() ? chapters.slice(0, i + 
 const actName = (n) => `${ORDER[n - 1] ?? n}째 장`;
 /** 이름표가 하나도 없으면 이어지는 이야기 글로 짠다. */
 const prose = (parts) => (parts.some((p) => p.who?.trim()) ? '' : ' prose');
-const talk = (parts) => parts.map((p) => `<p>${p.who ? `<b class="who">${esc(p.who)}</b>` : '<b></b>'}<span>${lines(p.text)}</span></p>`).join('');
+/** 문단 끝에 한두 글자만 다음 줄로 넘어가지 않게 한다('웃/었다.'). 짧은 낱말은 통째로, 긴 낱말은 끝 네 글자를 묶는다. */
+const keepEnd = (text) => {
+  // 되돌아보기 문법((?<!…))은 iOS 16.4보다 오래된 아이폰에서 화면 전체를 멈추므로 쓰지 않는다.
+  const [, short, tail] = /(?:^|\s)(\S{2,5})$|(\S{4})$/.exec(text) ?? [], end = short ?? tail ?? '';
+  return lines(text.slice(0, text.length - end.length)) + (end && `<span class="end">${esc(end)}</span>`);
+};
+const talk = (parts) => parts.map((p) => `<p>${p.who ? `<b class="who">${esc(p.who)}</b>` : '<b></b>'}<span>${keepEnd(p.text)}</span></p>`).join('');
 const qr = (svg, label) => `<figure class="qr">${svg}<figcaption>${esc(label)}</figcaption></figure>`;
 const page = (cls, body, no) => ({ cls, body: body + (no ? `<span class="no">${no}</span>` : '') });
 
@@ -168,12 +174,13 @@ body{font-family:Maru,serif;color:var(--ink);-webkit-print-color-adjust:exact;pr
 .story h2{font-size:25pt;line-height:1.42;font-weight:600}
 .text{font-size:14pt;line-height:1.85}.text p+p{margin-top:4.4mm}
 .text p{display:grid;grid-template-columns:3.1em 1fr;align-items:baseline}.who{font-weight:600;font-size:.82em;color:var(--leaf)}
-.text.prose{font-size:14.5pt;line-height:2}.text.prose p{display:block;text-indent:1em}.text.prose p b{display:none}.text.prose p+p{margin-top:0}
-.text.small.prose{font-size:12.5pt;line-height:1.8}.text.small.prose p+p{margin-top:0}
+.text.prose{font-size:14.5pt;line-height:1.85}.text.prose p{display:block}.text.prose p b{display:none}.text.prose p+p{margin-top:.4em}
+.text.small.prose{font-size:12.5pt;line-height:1.7}.text.small.prose p+p{margin-top:.3em}
+.story .text p{text-align:justify;word-break:normal;line-break:strict}.end{white-space:nowrap}
 .act{position:absolute;left:22mm;right:22mm;top:24mm}.act span{font:600 15pt Maru;opacity:.75}.act h2{font-size:58pt;line-height:1.3;font-weight:600;margin-top:4mm;max-height:58mm}
 .pull.side{position:absolute;left:${SCENE_W - BLEED + 9}mm;right:14mm;bottom:22mm;max-height:124mm;font-size:18pt;line-height:1.65;display:flex;flex-direction:column;justify-content:flex-end;text-wrap:balance}
 .qr{text-align:center}.qr svg{display:block;width:24mm;height:24mm}.qr figcaption{font:9pt Square,sans-serif;margin-top:1.5mm;white-space:nowrap}
-.story .qr{position:absolute;left:26mm;bottom:15mm}
+.story .qr{position:absolute;left:26mm;bottom:15mm}.story .qr figcaption{text-align:left;padding-left:2mm}
 .half-title{position:absolute;left:28mm;bottom:40mm}.half h1{font-size:42pt;line-height:1.4;font-weight:600}.half p{margin-top:7mm;font-size:15pt}
 .intro .pull{position:absolute;left:22mm;right:30mm;bottom:40mm}
 .contents h2{position:absolute;left:28mm;top:26mm;font-size:25pt;font-weight:600}
